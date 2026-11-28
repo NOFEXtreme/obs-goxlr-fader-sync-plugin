@@ -79,6 +79,11 @@
                 <License>data/obs-plugins/FaderSyncPlugin</License>
             </Layout>
             <Layout Include="FaderSyncPlugin-linux-x64" Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+                <Bin>FaderSyncPlugin</Bin>
+                <Data>FaderSyncPlugin/data</Data>
+                <License>FaderSyncPlugin</License>
+            </Layout>
+            <Layout Include="FaderSyncPlugin-linux-x64-obs32" Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
                 <Bin>FaderSyncPlugin/bin/64bit</Bin>
                 <Data>FaderSyncPlugin/data</Data>
                 <License>FaderSyncPlugin</License>

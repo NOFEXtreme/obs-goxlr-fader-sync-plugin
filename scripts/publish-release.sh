@@ -4,106 +4,107 @@ set -euo pipefail
 tag=${GITHUB_REF_NAME:?}
 api="repos/${GITHUB_REPOSITORY:?}"
 commit=$(git rev-parse HEAD)
-files=(
-    artifacts/windows-artifacts/FaderSyncPlugin-win-x64-installer.exe
-    artifacts/windows-artifacts/FaderSyncPlugin-win-x64.zip
-    artifacts/windows-artifacts/FaderSyncPlugin-win-x64-obs32.zip
-    artifacts/windows-artifacts/FaderSyncPlugin-win-x64-portable.zip
-    artifacts/linux-artifacts/FaderSyncPlugin-linux-x64.zip
-    artifacts/SHA256SUMS.txt
-)
+
+fail() {
+    echo "$*" >&2
+    exit 1
+}
 
 check_tag() {
     refs=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")
     tagged=$(awk 'NR == 1 || $2 ~ /\^\{\}$/ { sha = $1 } END { print sha }' <<< "$refs")
     if [[ "$tagged" != "$commit" ]]; then
-        echo "Tag $tag points to ${tagged:-no commit}, expected $commit." >&2
-        exit 1
+        fail "Tag $tag points to ${tagged:-no commit}, expected $commit."
     fi
 }
 
 number='(0|[1-9][0-9]*)'
 if [[ "${GITHUB_REF_TYPE:-}" != tag || ! "$tag" =~ ^v$number\.$number\.$number(-beta\.$number)?$ ]]; then
-    echo "Expected a stable or beta version tag, got $tag." >&2
-    exit 1
+    fail "Expected a stable or beta version tag, got $tag."
 fi
 prerelease=false
 if [[ "$tag" == *-beta.* ]]; then prerelease=true; fi
 check_tag
 
+build="${GITHUB_RUN_ID:?}/${WINDOWS_ARTIFACT_ID:?}/${LINUX_ARTIFACT_ID:?}"
+[[ $build =~ ^[0-9]+/[0-9]+/[0-9]+$ ]] || fail "Missing build artifact IDs."
+provenance="<!-- fadersync-build: $build -->"
+cd artifacts
+sha256sum --strict --check SHA256SUMS.txt
+expected=$(cat SHA256SUMS.txt; sha256sum SHA256SUMS.txt)
+expected=$(jq -Rn '[inputs | capture("^(?<hash>[0-9a-f]{64})  (?<name>[^ ]+)$")
+    | { key: .name, value: ("sha256:" + .hash) }] | from_entries' <<< "$expected")
+
 read_release() {
-    local response delay
+    local delay
+    # The release list can expose an ID before that ID is readable by the API.
     for delay in 1 2 4 0; do
-        if response=$(gh api "$api/releases/$id" 2>&1); then
-            printf '%s\n' "$response"
+        if release=$(gh api "$api/releases/$id" 2>&1); then
             return
         fi
-        printf '%s\n' "$response" >&2
-        if [[ "$response" != *'(HTTP 404)'* ]] || (( delay == 0 )); then return 1; fi
+        printf '%s\n' "$release" >&2
+        if [[ "$release" != *'(HTTP 404)'* ]] || (( delay == 0 )); then return 1; fi
         sleep "$delay"
     done
 }
 
 matches_release() {
     jq -e --arg tag "$tag" --arg commit "$commit" --argjson pre "$prerelease" --argjson draft "$1" \
-        '.tag_name == $tag and .target_commitish == $commit and .prerelease == $pre and .draft == $draft' > /dev/null
+        --arg provenance "$provenance" --argjson id "$id" '
+        .id == $id and .tag_name == $tag and .target_commitish == $commit and .prerelease == $pre and .draft == $draft
+        and ((.body // "") | split("\n") | index($provenance) != null)' <<< "$release" > /dev/null
 }
 
-expected_names=$(printf '%s\n' "${files[@]##*/}" | LC_ALL=C sort)
+verify_assets() {
+    jq -e --argjson expected "$expected" --arg mode "$1" '
+        (.assets | type == "array" and (length == (map(.name) | unique | length)))
+        and ($mode == "draft" or (.assets | length) == ($expected | length))
+        and all(.assets[];
+            $expected[.name] as $digest | $digest != null and
+            (if .state == "uploaded" then .size > 0 and .digest == $digest
+             else $mode == "draft" and .state == "starter" and .size == 0
+                 and (.id | type == "number" and . > 0)
+             end))' <<< "$release" > /dev/null || fail "Release $tag contains missing, unexpected or unverified assets ($1)."
+}
+
 id=$(gh api --paginate "$api/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id")
 if [[ -n "$id" ]]; then
-    if [[ ! "$id" =~ ^[0-9]+$ ]]; then
-        echo "Multiple releases found for $tag." >&2
-        exit 1
-    fi
-    release=$(read_release)
-    if matches_release false <<< "$release"; then
-        names=$(jq -r '.assets[] | select(.state == "uploaded") | .name' <<< "$release" | LC_ALL=C sort)
-        [[ "$names" == "$expected_names" ]] || { echo "Unexpected asset list for published release $tag." >&2; exit 1; }
-        printf 'Release `%s` already exists at `%s`.\n' "$tag" "$commit" >> "$GITHUB_STEP_SUMMARY"
+    [[ "$id" =~ ^[0-9]+$ ]] || fail "Multiple releases found for $tag."
+    read_release
+    if matches_release false; then
+        verify_assets complete
+        printf 'Verified all published assets for `%s` at `%s`.\n' "$tag" "$commit" >> "$GITHUB_STEP_SUMMARY"
         exit 0
     fi
 else
+    notes="Built by [GitHub Actions](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from \`$commit\`."$'\n\n'"$provenance"
     release=$(gh api --method POST "$api/releases" \
         -f tag_name="$tag" -f target_commitish="$commit" -f name="Release $tag" \
-        -F draft=true -F prerelease="$prerelease" -F generate_release_notes=true -f make_latest=false)
+        -f body="$notes" -F draft=true -F prerelease="$prerelease" -F generate_release_notes=true -f make_latest=false)
     id=$(jq -er '.id | numbers' <<< "$release")
 fi
 
-if ! matches_release true <<< "$release"; then
-    echo "Draft $tag does not match commit $commit or the expected release type." >&2
-    exit 1
-fi
+matches_release true || fail "Release $tag does not match commit $commit and the original build artifacts."
+verify_assets draft
 
-asset_digests() {
-    jq -r '.assets[] | "\(if .state == "uploaded" then .digest else .state end)  \(.name)"' | LC_ALL=C sort
-}
-
-expected=$(sha256sum -- "${files[@]}" | awk '{sub(/^.*\//, "", $2); print "sha256:" $1 "  " $2}' | LC_ALL=C sort)
-unexpected=$(LC_ALL=C comm -13 <(printf '%s\n' "$expected") <(asset_digests <<< "$release"))
-if [[ -n "$unexpected" ]]; then
-    echo "Draft $tag contains an unexpected or unverified asset." >&2
-    exit 1
-fi
-
-for file in "${files[@]}"; do
-    name=${file##*/}
-    if jq -e --arg name "$name" 'any(.assets[]; .name == $name)' <<< "$release" > /dev/null; then continue; fi
+# A failed upload can leave an empty starter on the draft. Valid assets are kept.
+while IFS= read -r asset_id; do
+    gh api --method DELETE "$api/releases/assets/$asset_id"
+done < <(jq -r '.assets[] | select(.state == "starter") | .id' <<< "$release")
+while IFS= read -r name; do
+    if jq -e --arg name "$name" 'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$release" > /dev/null; then continue; fi
     gh api --method POST "https://uploads.github.com/$api/releases/$id/assets?name=$name" \
-        -H 'Content-Type: application/octet-stream' --input "$file" --silent
-done
+        -H 'Content-Type: application/octet-stream' --input "$name" --silent
+done < <(jq -r 'keys[]' <<< "$expected")
 
-release=$(read_release)
-matches_release true <<< "$release"
-uploaded=$(asset_digests <<< "$release")
-if [[ "$expected" != "$uploaded" ]]; then
-    echo "Draft $tag does not contain the exact verified artifacts for $commit." >&2
-    diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded") || true
-    exit 1
-fi
+read_release
+matches_release true || fail "Draft $tag changed during upload."
+verify_assets complete
 
 check_tag
 latest=true
 if [[ "$prerelease" == true ]]; then latest=false; fi
-gh api --method PATCH "$api/releases/$id" -F draft=false -f make_latest="$latest" | matches_release false
-printf 'Published `%s` at `%s` with all six verified assets.\n' "$tag" "$commit" >> "$GITHUB_STEP_SUMMARY"
+release=$(gh api --method PATCH "$api/releases/$id" -F draft=false -f make_latest="$latest")
+matches_release false || fail "Unexpected response after publishing $tag."
+verify_assets complete
+printf 'Published `%s` at `%s` with the verified build artifacts and SHA-256 manifest.\n' "$tag" "$commit" >> "$GITHUB_STEP_SUMMARY"

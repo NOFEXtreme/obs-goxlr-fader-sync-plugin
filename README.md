@@ -18,7 +18,7 @@ The model matched the recorded GoXLR Full sweeps within **0.002294 dB** on firmw
 
 ## Requirements
 
-- [OBS Studio](https://obsproject.com/) 32 or newer on Windows or native Linux x86-64. Linux needs a compatible `libobs` and glibc 2.34 or newer.
+- [OBS Studio](https://obsproject.com/) 32 or 33 on Windows or native Linux x86-64. Linux needs glibc 2.34 or newer.
 - [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility) 1.0 or newer on the OBS computer, with its HTTP server enabled and a GoXLR connected.
 
 ## Installation
@@ -26,18 +26,25 @@ The model matched the recorded GoXLR Full sweeps within **0.002294 dB** on firmw
 **Close OBS** before installing or updating. Choose the package from the [release](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases) you want to install.
 
 - **Windows.** Run `FaderSyncPlugin-win-x64-installer.exe`, select your OBS folder, and check **Installation type**. Choose **Portable** if you launch OBS with `--portable` without a marker file.
-- **Linux.** Extract `FaderSyncPlugin-linux-x64.zip` into `${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins`.
+- **Linux.** Extract the ZIP for your OBS version into the matching plugin folder.
+
+| Linux OBS version | Package | Extract to |
+| --- | --- | --- |
+| OBS 33 | `FaderSyncPlugin-linux-x64.zip` | `${XDG_DATA_HOME:-$HOME/.local/share}/obs-studio/plugins` |
+| OBS 32 | `FaderSyncPlugin-linux-x64-obs32.zip` | `${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins` |
+
+OBS 33 prefers the copy under `XDG_DATA_HOME`. If your only copy is under `XDG_CONFIG_HOME`, you can update it with the OBS 32 ZIP. To switch to the OBS 33 ZIP, remove the old `bin/64bit/FaderSyncPlugin.so` and `LICENSE` from that legacy plugin folder. Update any copy installed through a system package or a custom OBS plugin path through that same route.
 
 <details>
 <summary>Manual ZIP installation on Windows</summary>
 
 | OBS installation | Package | Extract to |
 | --- | --- | --- |
-| OBS 33+ Standard or Steam | `FaderSyncPlugin-win-x64.zip` | `%ProgramData%\obs-studio\plugins` |
+| OBS 33 Standard or Steam | `FaderSyncPlugin-win-x64.zip` | `%ProgramData%\obs-studio\plugins` |
 | OBS 32 Standard or Steam | `FaderSyncPlugin-win-x64-obs32.zip` | `%ProgramData%\obs-studio\plugins` |
 | OBS 32 Portable | `FaderSyncPlugin-win-x64-portable.zip` | The Portable OBS folder |
 
-Use Windows Setup for OBS 33+ Portable. For a manual update, remove an older copy if it is installed in a different plugin location. Keep one copy per OBS instance.
+Use Windows Setup for OBS 33 Portable. For a manual update, remove an older copy if it is installed in a different plugin location. Keep one copy per OBS instance.
 
 </details>
 
@@ -70,9 +77,11 @@ GoXLR mute to **All**, **Stream Mix** and **Stream Mix + VOD** silences the sour
 Use the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) pinned in `global.json` and its [Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites).
 
 - **Windows.** Run `./scripts/build-windows.ps1` with PowerShell 7 and [Inno Setup 7](https://jrsoftware.org/isdl.php). Pass `-Install` to install the local build.
-- **Linux.** Run `bash scripts/build-linux.sh`. Pass `--install` to install the local build.
+- **Linux.** Run `bash scripts/build-linux.sh`. Pass `--install` to install for the native `obs` on your `PATH`. OBS 33 builds update a legacy-only installation in place.
 
 Rider provides **Build** and **Build & Install** for both platforms.
+
+Each release includes the matching source and build scripts. The packaged `LICENSE` lists the linked libraries and where to get their source.
 
 </details>
 

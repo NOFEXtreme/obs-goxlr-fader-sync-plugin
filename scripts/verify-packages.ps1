@@ -93,12 +93,13 @@ if ($LinuxDirectory) {
     $hash = if ($LinuxBinary) { (Get-FileHash $LinuxBinary).Hash }
     if ($LinuxBinary -and -not $LinuxLicense) { $LinuxLicense = Join-Path (Split-Path -Parent $LinuxBinary) 'LICENSE' }
     $licenseHash = if ($LinuxLicense) { (Get-FileHash -LiteralPath $LinuxLicense).Hash }
-    $null = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64.zip' 'FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $hash $licenseHash
+    $linux = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64.zip' 'FaderSyncPlugin/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $hash $licenseHash
+    $null = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64-obs32.zip' 'FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $linux.Module $linux.License
 }
 
 if ($files.Count -eq 0) { throw 'Specify the package directory to verify.' }
 if ($Manifest) {
-    if ($files.Count -ne 5) { throw 'A release manifest requires all five packages.' }
+    if ($files.Count -ne 6) { throw 'A release manifest requires all six packages.' }
     $files.Keys | Sort-Object | ForEach-Object {
         '{0}  {1}' -f (Get-FileHash $files[$_]).Hash.ToLowerInvariant(), $_
     } | Set-Content -LiteralPath $Manifest -Encoding ascii

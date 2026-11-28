@@ -1,51 +1,65 @@
-import ctypes
 import os
-import socket
+import re
+import subprocess
 import sys
 import tempfile
-import threading
-
-obs = ctypes.CDLL(sys.argv[1], mode=ctypes.RTLD_GLOBAL)
-server = ctypes.CDLL("libwayland-server.so.0")
-client = ctypes.CDLL("libwayland-client.so.0")
-pointer = ctypes.c_void_p
-text = ctypes.c_char_p
+import time
+from pathlib import Path
+from zipfile import ZipFile
 
 
-def bind(library, name, result, *arguments):
-    function = getattr(library, name)
-    function.restype = result
-    function.argtypes = arguments
-    return function
+def check_obs(archives, *, modern=False, legacy=False):
+    with tempfile.TemporaryDirectory(prefix="fadersync-obs-") as directory:
+        root = Path(directory)
+        config = root / "config"
+        data = root / "data"
+        runtime = root / "run"
+        runtime.mkdir(mode=0o700)
+        legacy_root = config / "obs-studio/plugins"
+        modern_root = data / "obs-studio/plugins"
+        if legacy:
+            with ZipFile(archives / "FaderSyncPlugin-linux-x64-obs32.zip") as package:
+                package.extractall(legacy_root)
+        if modern:
+            with ZipFile(archives / "FaderSyncPlugin-linux-x64.zip") as package:
+                package.extractall(modern_root)
+
+        expected = (modern_root / "FaderSyncPlugin/FaderSyncPlugin.so" if modern else
+                    legacy_root / "FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so")
+        env = dict(os.environ, XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(data),
+                   XDG_RUNTIME_DIR=str(runtime), QT_QPA_PLATFORM="xcb", LIBGL_ALWAYS_SOFTWARE="1")
+        log_path = root / "obs.log"
+        loading = f"[FaderSyncPlugin] <Plugin> Loading FaderSyncPlugin v{env['FADERSYNC_VERSION']}"
+        with log_path.open("w") as log:
+            obs = subprocess.Popen(["obs", "--verbose"], env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 45
+            while obs.poll() is None and time.monotonic() < deadline:
+                output = log_path.read_text(errors="replace")
+                if "==== Startup complete" in output:
+                    break
+                time.sleep(0.2)
+            else:
+                raise AssertionError(f"OBS frontend did not start (exit code {obs.poll()}).")
+
+            maps = Path(f"/proc/{obs.pid}/maps").read_text().splitlines()
+            modules = {line.split(maxsplit=5)[-1] for line in maps if line.endswith("/FaderSyncPlugin.so")}
+            assert modules == {str(expected)}, modules
+            assert output.count(loading) == 1, output
+            assert re.search(r"(?m)^info: +FaderSyncPlugin\.so$", output)
+            print(f"OBS frontend loaded {expected.relative_to(root)} (modern={modern}, legacy={legacy}).")
+        finally:
+            obs.terminate()
+            try:
+                obs.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                obs.kill()
+                obs.wait()
+            print(log_path.read_text(errors="replace"))
 
 
-display = bind(server, "wl_display_create", pointer)()
-left, right = socket.socketpair()
-assert bind(server, "wl_client_create", pointer, pointer, ctypes.c_int)(display, left.detach())
-connection = bind(client, "wl_display_connect_to_fd", pointer, ctypes.c_int)(right.detach())
-assert connection
-worker = threading.Thread(target=bind(server, "wl_display_run", None, pointer), args=(display,), daemon=True)
-worker.start()
-bind(obs, "obs_set_nix_platform", None, ctypes.c_int)(2)  # OBS_NIX_PLATFORM_WAYLAND
-bind(obs, "obs_set_nix_platform_display", None, pointer)(connection)
-print("OBS", bind(obs, "obs_get_version_string", text)().decode(), flush=True)
-
-with tempfile.TemporaryDirectory() as data:
-    started = bind(obs, "obs_startup", ctypes.c_bool, text, text, pointer)(b"en-US", os.fsencode(data), None)
-    assert started
-    try:
-        module = pointer()
-        open_module = bind(obs, "obs_open_module", ctypes.c_int, ctypes.POINTER(pointer), text, text)
-        assert open_module(ctypes.byref(module), os.fsencode(sys.argv[2]), os.fsencode(data)) == 0
-        assert bind(obs, "obs_init_module", ctypes.c_bool, pointer)(module)
-        name = bind(obs, "obs_source_get_display_name", text, text)(b"FaderSyncPlugin/GoXlrChannelSyncFilter")
-        assert name == b"Sync volume with GoXLR Channel"
-    finally:
-        bind(obs, "obs_shutdown", None)()
-
-bind(server, "wl_display_terminate", None, pointer)(display)
-bind(client, "wl_display_disconnect", None, pointer)(connection)
-worker.join(timeout=1)
-if not worker.is_alive():
-    bind(server, "wl_display_destroy", None, pointer)(display)
-print("OBS loaded Fader Sync and shut down.")
+version, source = sys.argv[1:]
+check_obs(Path(source), legacy=True)
+if version.startswith("33."):
+    check_obs(Path(source), modern=True)
+    check_obs(Path(source), modern=True, legacy=True)
