@@ -37,6 +37,13 @@
             </NoticeLibrary>
             <NoticeLibrary Update="@(NoticeLibrary)" Condition="'%(NoticeLibrary.NuGetPackageId)' == 'NetObsBindings'">
                 <LicenseFile>%(NoticeLibrary.LicenseFile).md</LicenseFile>
+                <Source>https://github.com/kostya9/NetObsBindings/tree/35751ce88d34b66e94e8ccf205216ba52929a32e</Source>
+            </NoticeLibrary>
+            <NoticeLibrary Update="@(NoticeLibrary)" Condition="'%(NoticeLibrary.Source)' == ''">
+                <Source>https://github.com/gregsdennis/json-everything/tree/4ba3fd5355fb14449b796b36ba8cd1dd1a507361</Source>
+            </NoticeLibrary>
+            <NoticeLibrary Update="@(NoticeLibrary)">
+                <LicenseText>$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(NoticeLibrary.LicenseFile)'))))</LicenseText>
             </NoticeLibrary>
         </ItemGroup>
         <Error Condition="'@(NoticePack->Count())' != '1' Or '@(NoticeLibrary->Count())' != '4'"
@@ -47,14 +54,16 @@
             <OriginalLicense>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../LICENSE'))</OriginalLicense>
             <RuntimeLicense>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/LICENSE.TXT'))</RuntimeLicense>
             <RuntimeNotices>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/THIRD-PARTY-NOTICES.TXT'))</RuntimeNotices>
+            <ProjectSource>https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin</ProjectSource>
+            <ProjectSource Condition="'$(SourceRevisionId)' != ''">$(ProjectSource)/tree/$(SourceRevisionId)</ProjectSource>
         </PropertyGroup>
         <Message Importance="high" Text="Using NativeAOT runtime pack $(RuntimeIdentifier) $(NoticePackVersion) for distribution notices." />
         <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="true"
-                          Lines="$([MSBuild]::Escape('$(OriginalLicense)&#xA;&#xA;Third-party notices for GoXLR Fader Sync Plugin&#xA;'))" />
+                          Lines="$([MSBuild]::Escape('$(OriginalLicense)&#xA;&#xA;Third-party notices for GoXLR Fader Sync Plugin&#xA;&#xA;Plugin source and build scripts: $(ProjectSource)&#xA;This module loads into OBS Studio, which is distributed separately under GPL-2.0-or-later.&#xA;OBS Studio source and license: https://github.com/obsproject/obs-studio&#xA;'))" />
         <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="false"
-                          Lines="$([MSBuild]::Escape('&#xA;%(NoticeLibrary.NuGetPackageId) %(NoticeLibrary.NuGetPackageVersion)&#xA;$([System.IO.File]::ReadAllText('%(NoticeLibrary.LicenseFile)'))'))" />
+                          Lines="@(NoticeLibrary->'%(NuGetPackageId) %(NuGetPackageVersion)', ', ');Source: %(NoticeLibrary.Source);%(NoticeLibrary.LicenseText)" />
         <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="false"
-                          Lines="$([MSBuild]::Escape('&#xA;.NET NativeAOT runtime $(NoticePackVersion)&#xA;$(RuntimeLicense)&#xA;$(RuntimeNotices)'))" />
+                          Lines="$([MSBuild]::Escape('&#xA;.NET NativeAOT runtime $(NoticePackVersion)&#xA;Source: https://github.com/dotnet/runtime/tree/v$(NoticePackVersion)&#xA;$(RuntimeLicense)&#xA;$(RuntimeNotices)'))" />
     </Target>
 
     <Target Name="Package" AfterTargets="Publish" DependsOnTargets="GeneratePackageLicense"
