@@ -31,6 +31,9 @@ function MoveFileReplace(Source, Destination: string; Flags: DWORD): Boolean;
   external 'MoveFileExW@kernel32.dll stdcall setuponly';
 function CloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+function SetFileInformationByHandle(Handle: THandle; InfoClass: Integer; var Info: Byte;
+  Size: DWORD): LongBool;
+  external 'SetFileInformationByHandle@kernel32.dll stdcall uninstallonly';
 function CreateMutex(Security: NativeUInt; InitialOwner: LongBool; Name: string): THandle;
   external 'CreateMutexW@kernel32.dll stdcall uninstallonly';
 function TakeProcessSnapshot(Flags, ID: DWORD): THandle;
@@ -162,15 +165,19 @@ begin
     (Pos('M'#0'a'#0'l'#0't'#0'e'#0' '#0'L'#0'i'#0'n'#0'k'#0'e'#0, Image) > 0);
 end;
 
-procedure CheckPluginFile(Path: string);
+procedure CheckPluginOwner(Path: string);
 var
   Owned: Boolean;
 begin
-  CheckReplaceable(Path);
-  if not FileExists(Path) then Exit;
   if CompareText(ExtractFileName(Path), ModuleFile) = 0 then Owned := IsPluginDll(Path)
   else Owned := IsPluginLicense(Path);
   if not Owned then RaiseException('This file does not belong to {#PluginName}: ' + Path);
+end;
+
+procedure CheckPluginFile(Path: string);
+begin
+  CheckReplaceable(Path);
+  if FileExists(Path) then CheckPluginOwner(Path);
 end;
 
 procedure AddLegacyLicense(Path, BackupName: string);
@@ -562,8 +569,6 @@ begin
       RaiseException('The plugin installation record is missing.');
     Target.Mode := Mode;
     Target.Major := Major;
-    CheckPluginFile(ModuleDir(Target) + '\' + ModuleFile);
-    CheckPluginFile(LicenseDir + '\LICENSE');
     Result := True;
   except
     if UninstallGate <> 0 then CloseHandle(UninstallGate);
@@ -572,19 +577,58 @@ begin
   end;
 end;
 
+function OpenPluginForRemoval(Path: string): THandle;
+var
+  KnownFile: Boolean;
+  ErrorCode: Integer;
+begin
+  CheckPath(Path, False);
+  KnownFile := FileExists(Path);
+  if KnownFile then CheckPluginOwner(Path);
+  Result := OpenFile(Path, $10000, 1, 0, 3, $200000, 0);
+  if Result = THandle(-1) then begin
+    ErrorCode := DLLGetLastError;
+    if (ErrorCode <> 2) and (ErrorCode <> 3) then
+      RaiseException('Could not open the plugin file for removal: ' + Path + '. ' + SysErrorMessage(ErrorCode));
+    Result := 0;
+  end
+  else if not KnownFile then begin
+    CloseHandle(Result);
+    RaiseException('A plugin file appeared during removal: ' + Path);
+  end;
+end;
+
+function SetRemoval(Handle: THandle; DeleteOnClose: Byte): Boolean;
+begin
+  Result := (Handle = 0) or SetFileInformationByHandle(Handle, 4, DeleteOnClose, SizeOf(DeleteOnClose));
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
-  Binary, License: string;
+  Binary, License: THandle;
+  ErrorCode: Integer;
 begin
   if Step <> usUninstall then Exit;
   RequireClosedObs;
-  Binary := ModuleDir(Target) + '\' + ModuleFile;
-  License := LicenseDir + '\LICENSE';
-  CheckPluginFile(Binary);
-  CheckPluginFile(License);
-  // Abort before Inno discards the uninstall log if a file cannot be removed.
-  if (FileExists(Binary) and not DeleteFile(Binary)) or (FileExists(License) and not DeleteFile(License)) then
-    RaiseException('Close OBS Studio, check access to the plugin files, and try uninstalling again.');
+  // Reserve delete access to both files before either can become delete-pending.
+  Binary := OpenPluginForRemoval(ModuleDir(Target) + '\' + ModuleFile);
+  try
+    License := OpenPluginForRemoval(LicenseDir + '\LICENSE');
+    try
+      if not SetRemoval(License, 1) then
+        RaiseException('Could not remove the plugin license. ' + SysErrorMessage(DLLGetLastError));
+      if not SetRemoval(Binary, 1) then begin
+        ErrorCode := DLLGetLastError;
+        if not SetRemoval(License, 0) then
+          RaiseException('Could not cancel removal of the plugin license. ' + SysErrorMessage(DLLGetLastError));
+        RaiseException('Could not remove the plugin binary. ' + SysErrorMessage(ErrorCode));
+      end;
+    finally
+      if License <> 0 then CloseHandle(License);
+    end;
+  finally
+    if Binary <> 0 then CloseHandle(Binary);
+  end;
 end;
 
 procedure DeinitializeUninstall;
