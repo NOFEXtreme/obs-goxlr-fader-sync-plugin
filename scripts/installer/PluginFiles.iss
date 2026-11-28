@@ -32,7 +32,7 @@ function MoveFileReplace(Source, Destination: string; Flags: DWORD): Boolean;
 function CloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
 function SetFileInformationByHandle(Handle: THandle; InfoClass: Integer; var Info: Byte;
-  Size: DWORD): LongBool;
+  Size: DWORD): Integer;
   external 'SetFileInformationByHandle@kernel32.dll stdcall uninstallonly';
 function CreateMutex(Security: NativeUInt; InitialOwner: LongBool; Name: string): THandle;
   external 'CreateMutexW@kernel32.dll stdcall uninstallonly';
@@ -600,7 +600,8 @@ end;
 
 function SetRemoval(Handle: THandle; DeleteOnClose: Byte): Boolean;
 begin
-  Result := (Handle = 0) or SetFileInformationByHandle(Handle, 4, DeleteOnClose, SizeOf(DeleteOnClose));
+  if Handle = 0 then Result := True
+  else Result := SetFileInformationByHandle(Handle, 4, DeleteOnClose, SizeOf(DeleteOnClose)) <> 0;
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
