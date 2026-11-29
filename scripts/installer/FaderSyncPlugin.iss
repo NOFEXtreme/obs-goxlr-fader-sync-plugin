@@ -67,9 +67,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Source: "{#PluginBinary}"; Flags: dontcopy
 Source: "{#LicensePath}"; Flags: dontcopy
 
-[Dirs]
-Name: "{code:DataDir}"
-
 [Registry]
 Root: HKLM; Subkey: "{#RegistryRoot}"; ValueType: none; Flags: dontcreatekey uninsdeletekeyifempty
 Root: HKLM; Subkey: "{#RegistryRoot}\Installations"; ValueType: none; Flags: dontcreatekey uninsdeletekeyifempty
@@ -78,7 +75,6 @@ Root: HKLM; Subkey: "{code:InstallRegistryKey}"; ValueType: none; Flags: dontcre
 [UninstallDelete]
 Type: dirifempty; Name: "{code:LicenseDir}\bin\64bit"; Check: IsLegacyStandard
 Type: dirifempty; Name: "{code:LicenseDir}\bin"; Check: IsLegacyStandard
-Type: dirifempty; Name: "{code:DataDir}"
 Type: dirifempty; Name: "{code:LicenseDir}"
 Type: dirifempty; Name: "{app}"
 Type: dirifempty; Name: "{#UninstallRoot}"

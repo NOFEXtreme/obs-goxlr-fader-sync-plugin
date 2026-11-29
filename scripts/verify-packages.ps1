@@ -21,12 +21,11 @@ function Get-EntryHash($Entry) {
     finally { $stream.Dispose() }
 }
 
-function Test-Package($Directory, $Name, $Module, $License, $Data, $ExpectedHash, $ExpectedLicenseHash) {
+function Test-Package($Directory, $Name, $Module, $License, $ExpectedHash, $ExpectedLicenseHash) {
     $path = Join-Path $Directory $Name
     $archive = [IO.Compression.ZipFile]::OpenRead($path)
     try {
         $expected = @($Module, $License)
-        if ($Data) { $expected += $Data }
         $names = @($archive.Entries.FullName)
         if ($names.Count -ne $expected.Count -or (Compare-Object $expected $names -CaseSensitive)) {
             throw "Unexpected contents in $Name."
@@ -56,9 +55,9 @@ if ($WindowsDirectory) {
     $dllHash = if ($WindowsBinary) { (Get-FileHash $WindowsBinary).Hash }
     if ($WindowsBinary -and -not $WindowsLicense) { $WindowsLicense = Join-Path (Split-Path -Parent $WindowsBinary) 'LICENSE' }
     $licenseHash = if ($WindowsLicense) { (Get-FileHash -LiteralPath $WindowsLicense).Hash }
-    $windows = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64.zip' "FaderSyncPlugin/$dll" 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $dllHash $licenseHash
-    $null = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64-obs32.zip' "FaderSyncPlugin/bin/64bit/$dll" 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $windows.Module $windows.License
-    $null = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64-portable.zip' "obs-plugins/64bit/$dll" 'data/obs-plugins/FaderSyncPlugin/LICENSE' '' $windows.Module $windows.License
+    $windows = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64.zip' "FaderSyncPlugin/$dll" 'FaderSyncPlugin/LICENSE' $dllHash $licenseHash
+    $null = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64-obs32.zip' "FaderSyncPlugin/bin/64bit/$dll" 'FaderSyncPlugin/LICENSE' $windows.Module $windows.License
+    $null = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64-portable.zip' "obs-plugins/64bit/$dll" 'data/obs-plugins/FaderSyncPlugin/LICENSE' $windows.Module $windows.License
 
     $name = 'FaderSyncPlugin-win-x64-installer.exe'
     $setup = Join-Path $WindowsDirectory $name
@@ -93,8 +92,8 @@ if ($LinuxDirectory) {
     $hash = if ($LinuxBinary) { (Get-FileHash $LinuxBinary).Hash }
     if ($LinuxBinary -and -not $LinuxLicense) { $LinuxLicense = Join-Path (Split-Path -Parent $LinuxBinary) 'LICENSE' }
     $licenseHash = if ($LinuxLicense) { (Get-FileHash -LiteralPath $LinuxLicense).Hash }
-    $linux = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64.zip' 'FaderSyncPlugin/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $hash $licenseHash
-    $null = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64-obs32.zip' 'FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' 'FaderSyncPlugin/data/' $linux.Module $linux.License
+    $linux = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64.zip' 'FaderSyncPlugin/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' $hash $licenseHash
+    $null = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64-obs32.zip' 'FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' $linux.Module $linux.License
 }
 
 if ($files.Count -eq 0) { throw 'Specify the package directory to verify.' }

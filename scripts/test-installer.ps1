@@ -90,7 +90,8 @@ try {
         $keyBytes = [Text.Encoding]::Unicode.GetBytes($target.ToLowerInvariant())
         $id = 'portable-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($keyBytes)).ToLowerInvariant()
         $directory = Join-Path $uninstallRoot $id
-        if ((Test-Path -LiteralPath $directory) -or @(Get-FixtureRegistration $directory).Count -ne 0) {
+        if ((Test-Path -LiteralPath $directory) -or (Test-Path -LiteralPath "$directory.rollback") -or
+            @(Get-FixtureRegistration $directory).Count -ne 0) {
             throw "Expected a new fixture directory: $directory"
         }
         $legacy = ([version]$obsVersion).Major -lt 33
@@ -109,6 +110,9 @@ try {
         if ((Get-FileHash -LiteralPath $dll).Hash -ne $pluginHash -or (Get-FileHash -LiteralPath $license).Hash -ne $licenseHash) {
             throw "Setup did not install the expected DLL and LICENSE for OBS $obsVersion."
         }
+        if ((Test-Path -LiteralPath (Join-Path $root 'data')) -or (Test-Path -LiteralPath "$directory.rollback")) {
+            throw "Setup left an unused data directory or temporary rollback files for OBS $obsVersion."
+        }
         if ($obsVersion -eq '32.2.2') {
             $case.Keep = Join-Path $root 'keep.txt'
             Set-Content -LiteralPath $case.Keep -Value 'A file owned by the user.' -NoNewline
@@ -121,7 +125,7 @@ try {
         if ((Split-Path -Parent $uninstaller) -ne $case.Directory) { throw 'Unexpected fixture uninstaller path.' }
         Invoke-Setup $uninstaller "uninstall-$($case.Version)"
         $case.Removed = $true
-        foreach ($path in @($case.Dll, $case.License, $case.Directory, $case.Registration.PSPath,
+        foreach ($path in @($case.Dll, $case.License, $case.Directory, "$($case.Directory).rollback", $case.Registration.PSPath,
                 "$registryRoot\Installations\$($case.Key)")) {
             if (Test-Path -LiteralPath $path) { throw "Uninstall left $path for OBS $($case.Version)." }
         }

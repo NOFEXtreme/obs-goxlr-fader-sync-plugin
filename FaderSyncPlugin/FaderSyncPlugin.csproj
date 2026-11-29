@@ -74,32 +74,26 @@
         <ItemGroup>
             <Layout Include="FaderSyncPlugin-win-x64" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
                 <Bin>FaderSyncPlugin</Bin>
-                <Data>FaderSyncPlugin/data</Data>
                 <License>FaderSyncPlugin</License>
             </Layout>
             <Layout Include="FaderSyncPlugin-win-x64-obs32" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
                 <Bin>FaderSyncPlugin/bin/64bit</Bin>
-                <Data>FaderSyncPlugin/data</Data>
                 <License>FaderSyncPlugin</License>
             </Layout>
             <Layout Include="FaderSyncPlugin-win-x64-portable" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
                 <Bin>obs-plugins/64bit</Bin>
-                <Data>data/obs-plugins/FaderSyncPlugin</Data>
                 <License>data/obs-plugins/FaderSyncPlugin</License>
             </Layout>
             <Layout Include="FaderSyncPlugin-linux-x64" Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
                 <Bin>FaderSyncPlugin</Bin>
-                <Data>FaderSyncPlugin/data</Data>
                 <License>FaderSyncPlugin</License>
             </Layout>
             <Layout Include="FaderSyncPlugin-linux-x64-obs32" Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
                 <Bin>FaderSyncPlugin/bin/64bit</Bin>
-                <Data>FaderSyncPlugin/data</Data>
                 <License>FaderSyncPlugin</License>
             </Layout>
         </ItemGroup>
         <RemoveDir Directories="@(Layout->'$(PackageDir)/%(Identity)')" />
-        <MakeDir Directories="$(PackageDir)/%(Layout.Identity)/%(Layout.Bin);$(PackageDir)/%(Layout.Identity)/%(Layout.Data)" />
         <Copy SourceFiles="$(PublishDir)/LICENSE" DestinationFolder="$(PackageDir)/%(Layout.Identity)/%(Layout.License)" />
         <Copy SourceFiles="$(PublishDir)/$(AssemblyName)$(NativeBinaryExt)" DestinationFolder="$(PackageDir)/%(Layout.Identity)/%(Layout.Bin)" />
         <ZipDirectory DestinationFile="$(PackageDir)/%(Layout.Identity).zip"

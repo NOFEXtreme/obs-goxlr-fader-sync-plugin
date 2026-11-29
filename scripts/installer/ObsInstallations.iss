@@ -17,12 +17,6 @@ var
   ModeArgument: Integer;
   Refreshing: Boolean;
 
-function GetStringTypes(InfoType: DWORD; Text: string; Count: Integer; var Types: Word): LongBool;
-  external 'GetStringTypeW@kernel32.dll stdcall setuponly';
-function GetTextFit(DC: HDC; Text: string; Count, Width: Integer; var Fit: Integer;
-  Advances: NativeUInt; var Extent: TPoint): Integer;
-  external 'GetTextExtentExPointW@gdi32.dll stdcall setuponly';
-
 function NormalizeRoot(Path: string): string;
 begin
   StringChangeEx(Path, '/', '\', True);
@@ -219,43 +213,6 @@ begin
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
 end;
 
-function DisplayPath(LabelControl: TNewStaticText; Path: string): string;
-var
-  Measure: TBitmap;
-  Types: array of Word;
-  Width, Offset, Fit: Integer;
-  Tail: string;
-  Extent: TPoint;
-begin
-  Result := Path;
-  Width := LabelControl.Width - 2;
-  Measure := TBitmap.Create;
-  try
-    Measure.Canvas.Font.Assign(LabelControl.Font);
-    if Measure.Canvas.TextWidth(Path) <= Width then Exit;
-
-    SetArrayLength(Types, Length(Path));
-    if not GetStringTypes(4, Path, Length(Path), Types[0]) then Exit;
-    Result := '';
-    Offset := 0;
-    // WordWrap cannot split a long path component. Ask GDI how many characters fit in each line.
-    while Offset < Length(Path) do begin
-      Tail := Copy(Path, Offset + 1, Length(Path));
-      if (GetTextFit(Measure.Canvas.Handle, Tail, Length(Tail), Width, Fit, 0, Extent) = 0) or
-        (Fit <= 0) or (Fit >= Length(Tail)) then begin
-        Result := Result + Tail;
-        Break;
-      end;
-      // Keep low surrogates and combining marks with their preceding character.
-      while (Fit > 1) and ((Types[Offset + Fit] and $1007) <> 0) do Fit := Fit - 1;
-      Result := Result + Copy(Tail, 1, Fit) + #13#10;
-      Offset := Offset + Fit;
-    end;
-  finally
-    Measure.Free;
-  end;
-end;
-
 procedure UpdateTarget(Sender: TObject);
 var
   Preview: TObsInstall;
@@ -296,7 +253,7 @@ begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
       if Preview.Mode = StandardMode then Location := SharedPluginRoot
       else Location := ModuleDir(Preview);
-      LocationLabel.Caption := 'Plugin location:' + #13#10 + DisplayPath(LocationLabel, Location);
+      LocationLabel.Caption := 'Plugin location:' + #13#10 + Location;
       LocationLabel.AdjustHeight;
     end;
   finally

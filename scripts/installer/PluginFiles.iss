@@ -1,3 +1,7 @@
+const
+  OriginalSymbolsName = 'UtilityClient.pdb';
+  OriginalSymbolsHash = '860e04d432caee9729a1f47cc5ad2ee9b7d79c66f2121df22b6b21a4fcd015aa';
+
 type
   TProcessEntry = record
     Size, UseCount, ID, Padding: DWORD;
@@ -17,9 +21,8 @@ type
 var
   Files: array of TPluginFile;
   CreatedDirs: TArrayOfString;
-  BackupRoot, Backup: string;
-  Replacing, Installed: Boolean;
-  RegistrationBackup: string;
+  Backup: string;
+  BackupCreated, Replacing, Installed: Boolean;
   PreviousUninstallFiles: TArrayOfString;
   UninstallGate: THandle;
 
@@ -128,12 +131,6 @@ begin
   else Result := ModuleDir(Target);
 end;
 
-function DataDir(Param: string): string;
-begin
-  Result := LicenseDir('');
-  if (Target.Mode <> PortableMode) or (Target.Major >= 33) then Result := Result + '\data';
-end;
-
 function IsLegacyStandard: Boolean;
 begin
   Result := (Target.Mode = StandardMode) and (Target.Major < 33);
@@ -175,6 +172,8 @@ var
   Owned: Boolean;
 begin
   if CompareText(ExtractFileName(Path), ModuleFile) = 0 then Owned := IsPluginDll(Path)
+  else if CompareText(ExtractFileName(Path), OriginalSymbolsName) = 0 then
+    Owned := CompareText(GetSHA256OfFile(Path), OriginalSymbolsHash) = 0
   else Owned := IsPluginLicense(Path);
   if not Owned then RaiseException('This file does not belong to {#PluginName}: ' + Path);
 end;
@@ -190,6 +189,16 @@ begin
   if IsPluginLicense(Path) then AddFile(Path, BackupName, '');
 end;
 
+procedure AddOriginalSymbols(Dir, BackupName: string);
+var
+  Path: string;
+begin
+  Path := Dir + '\' + OriginalSymbolsName;
+  if FileExists(Path) and ((GetAttributes(Path) and $400) = 0) and
+    (CompareText(GetSHA256OfFile(Path), OriginalSymbolsHash) = 0) then
+    AddFile(Path, BackupName, '');
+end;
+
 procedure PlanFiles;
 var
   LegacyBin, LegacyData, Modern: string;
@@ -197,23 +206,20 @@ begin
   SetArrayLength(Files, 0);
   LegacyBin := Target.Root + '\obs-plugins\64bit';
   LegacyData := Target.Root + '\data\obs-plugins\' + ModuleName;
-  if Target.Mode = PortableMode then begin
-    Modern := Target.Root + '\plugins\' + ModuleName;
-    BackupRoot := Target.Root + '\FaderSyncPlugin-backups';
-  end
-  else begin
-    Modern := SharedPluginRoot;
-    BackupRoot := ExpandConstant('{commonappdata}\obs-studio\FaderSyncPlugin-backups');
-  end;
+  if Target.Mode = PortableMode then Modern := Target.Root + '\plugins\' + ModuleName
+  else Modern := SharedPluginRoot;
 
   AddFile(ModuleDir(Target) + '\' + ModuleFile, 'previous.dll', '{#GetSHA256OfFile(PluginBinary)}');
   AddFile(LicenseDir('') + '\LICENSE', 'previous-LICENSE', LicenseHash);
   AddFile(Modern + '\' + ModuleFile, 'modern.dll', '');
   AddLegacyLicense(Modern + '\LICENSE', 'modern-LICENSE');
-  if Target.Mode = StandardMode then
+  if Target.Mode = StandardMode then begin
     AddFile(Modern + '\bin\64bit\' + ModuleFile, 'programdata-legacy.dll', '');
+    AddOriginalSymbols(Modern + '\bin\64bit', 'programdata-UtilityClient.pdb');
+  end;
   AddFile(LegacyBin + '\' + ModuleFile, 'obs-root.dll', '');
   AddLegacyLicense(LegacyData + '\LICENSE', 'obs-root-LICENSE');
+  if IsPluginDll(LegacyBin + '\' + ModuleFile) then AddOriginalSymbols(LegacyBin, 'obs-root-UtilityClient.pdb');
 end;
 
 procedure CheckOverride(Dir: string; Modern: Boolean);
@@ -269,8 +275,10 @@ begin
     else if GetEnv('OBS_PLUGINS_DATA_PATH') <> '' then
       CheckOverride(GetEnv('OBS_PLUGINS_PATH'), False);
     CheckPath(ExpandConstant('{app}'), True);
-    CheckPath(BackupRoot, True);
-    CheckPath(DataDir(''), True);
+    Backup := ExpandConstant('{app}') + '.rollback';
+    CheckPath(Backup, True);
+    if DirExists(Backup) then
+      RaiseException('Recovery files from an earlier setup are in ' + Backup + '. Review them before trying again.');
     for I := 0 to GetArrayLength(Files) - 1 do CheckPluginFile(Files[I].Path);
   except
     Result := GetExceptionMessage;
@@ -279,38 +287,17 @@ end;
 
 procedure SavePreviousFiles;
 var
-  I, Count: Integer;
-  Instructions: TArrayOfString;
+  I: Integer;
   CopyPath: string;
 begin
-  SetArrayLength(Instructions, GetArrayLength(Files) + 4);
-  Instructions[0] := 'Close OBS Studio.';
-  Instructions[1] := 'Uninstall {#PluginName} from Windows Installed apps.';
-  Instructions[2] := 'Copy the files listed below from this backup to their original paths:';
-  Instructions[3] := 'To restore a previous installer-managed installation, run its original Setup for the same OBS instance.';
-  Count := 4;
   for I := 0 to GetArrayLength(Files) - 1 do begin
     CheckPluginFile(Files[I].Path);
     if not FileExists(Files[I].Path) then Continue;
-    if Backup = '' then begin
-      Backup := BackupRoot + '\' + GetDateTimeString('yyyymmdd-hhnnss', '-', ':') + '-' + IntToStr(Random(1000000000));
-      CheckPath(Backup, True);
-      if not ForceDirectories(BackupRoot) or not CreateDir(Backup) then
-        RaiseException('Could not create the plugin backup: ' + Backup);
-    end;
     Files[I].PreviousHash := GetSHA256OfFile(Files[I].Path);
     CopyPath := Backup + '\' + Files[I].BackupName;
     if not CopyFile(Files[I].Path, CopyPath, True) or
       (CompareText(GetSHA256OfFile(CopyPath), Files[I].PreviousHash) <> 0) then
       RaiseException('Could not back up ' + Files[I].Path);
-    Instructions[Count] := Files[I].BackupName + ' -> ' + Files[I].Path;
-    Count := Count + 1;
-  end;
-  if Backup <> '' then begin
-    SetArrayLength(Instructions, Count);
-    if not SaveStringsToUTF8File(Backup + '\Restore.txt', Instructions, False) then
-      RaiseException('Could not save backup instructions to ' + Backup);
-    Log('Previous files backed up to ' + Backup);
   end;
 end;
 
@@ -391,7 +378,7 @@ var
 begin
   CheckPath(Path, False);
   if not FileExists(Path) then Exit;
-  CopyPath := RegistrationBackup + '\' + ExtractFileName(Path);
+  CopyPath := Backup + '\' + ExtractFileName(Path);
   if not CopyFile(Path, CopyPath, True) or (GetSHA256OfFile(CopyPath) <> GetSHA256OfFile(Path)) then
     RaiseException('Could not back up ' + Path);
   Index := GetArrayLength(PreviousUninstallFiles);
@@ -403,13 +390,11 @@ procedure SaveRegistration;
 var
   Path, Name, Key: string;
 begin
-  RegistrationBackup := ExpandConstant('{tmp}\previous-installation');
-  if not CreateDir(RegistrationBackup) then RaiseException('Could not create the installation registration backup.');
   Key := InstallRegistryKey('');
-  if RegKeyExists(HKLM64, Key) then ExportRegistration(Key, RegistrationBackup + '\target.reg');
+  if RegKeyExists(HKLM64, Key) then ExportRegistration(Key, Backup + '\target.reg');
   Key := InstalledAppsKey;
   if not RegKeyExists(HKLM64, Key) then Exit;
-  ExportRegistration(Key, RegistrationBackup + '\uninstall.reg');
+  ExportRegistration(Key, Backup + '\uninstall.reg');
   if not RegQueryStringValue(HKLM64, Key, 'UninstallString', Path) then Exit;
   Path := RemoveQuotes(Path);
   Name := Lowercase(ExtractFileName(Path));
@@ -427,10 +412,10 @@ var
   Saved, Current: string;
   ExitCode: Integer;
 begin
-  Saved := RegistrationBackup + '\' + Name;
+  Saved := Backup + '\' + Name;
   if RegKeyExists(HKLM64, Key) then begin
     if FileExists(Saved) then begin
-      Current := RegistrationBackup + '\current.reg';
+      Current := ExpandConstant('{tmp}\current.reg');
       ExportRegistration(Key, Current);
       if GetSHA256OfFile(Current) = GetSHA256OfFile(Saved) then Exit;
     end;
@@ -450,10 +435,15 @@ var
 begin
   { Inno does not restore overwritten files and allows skipping failed copies.
     Commit the payload as one unit and let Inno own its install/uninstall records. }
-  SavePreviousFiles;
   ExtractTemporaryFile(ModuleFile);
   ExtractTemporaryFile('LICENSE');
   RequireClosedObs;
+  CheckPath(Backup, True);
+  EnsureDirectory(ExtractFileDir(Backup));
+  // Inno deletes {tmp} even if the rollback fails.
+  if not CreateDir(Backup) then RaiseException('Could not create the rollback directory: ' + Backup);
+  BackupCreated := True;
+  SavePreviousFiles;
   SaveRegistration;
   Key := InstallRegistryKey('');
   Replacing := True;
@@ -487,6 +477,7 @@ var
   I: Integer;
   Dir: string;
 begin
+  RemoveEmptyDir(LicenseDir('') + '\data');
   for I := 0 to GetArrayLength(Files) - 1 do begin
     if not Files[I].Changed or (Files[I].PayloadHash <> '') then Continue;
     Dir := ExtractFileDir(Files[I].Path);
@@ -515,13 +506,6 @@ procedure CurPageChanged(PageID: Integer);
 begin
   if PageID = wpLicense then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
-  if (PageID = wpFinished) and (Backup <> '') then begin
-    WizardForm.FinishedLabel.ShowAccelChar := False;
-    WizardForm.FinishedLabel.WordWrap := True;
-    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'Previous files and restore instructions:' + #13#10 + DisplayPath(WizardForm.FinishedLabel, Backup);
-    WizardForm.FinishedLabel.AdjustHeight;
-  end;
 end;
 
 procedure RestoreFile(Index: Integer);
@@ -541,50 +525,80 @@ begin
   ReplaceFile(CopyPath, Path, Files[Index].PreviousHash);
 end;
 
-procedure DeinitializeSetup;
+function RollBack: string;
 var
   I: Integer;
-  Errors, Path, CopyPath, Hash: string;
+  Path, CopyPath, Hash: string;
 begin
-  if not Replacing or Installed then Exit;
-  Errors := '';
+  Result := '';
   for I := GetArrayLength(Files) - 1 downto 0 do
     if Files[I].Changed then begin
       try
         RestoreFile(I);
       except
-        Errors := Errors + #13#10 + GetExceptionMessage;
+        Result := Result + #13#10 + GetExceptionMessage;
       end;
     end;
-  for I := GetArrayLength(CreatedDirs) - 1 downto 0 do RemoveDir(CreatedDirs[I]);
-
   for I := 0 to GetArrayLength(PreviousUninstallFiles) - 1 do begin
     try
       Path := PreviousUninstallFiles[I];
-      CopyPath := RegistrationBackup + '\' + ExtractFileName(Path);
+      CopyPath := Backup + '\' + ExtractFileName(Path);
       Hash := GetSHA256OfFile(CopyPath);
       CheckPath(Path, False);
       if not FileExists(Path) or (GetSHA256OfFile(Path) <> Hash) then ReplaceFile(CopyPath, Path, Hash);
     except
-      Errors := Errors + #13#10 + GetExceptionMessage;
+      Result := Result + #13#10 + GetExceptionMessage;
     end;
   end;
   try
     RestoreRegistration(InstallRegistryKey(''), 'target.reg');
   except
-    Errors := Errors + #13#10 + GetExceptionMessage;
+    Result := Result + #13#10 + GetExceptionMessage;
   end;
   try
     RestoreRegistration(InstalledAppsKey, 'uninstall.reg');
   except
-    Errors := Errors + #13#10 + GetExceptionMessage;
+    Result := Result + #13#10 + GetExceptionMessage;
   end;
-  if Errors = '' then Log('Previous plugin files restored.')
-  else begin
-    Errors := 'Setup could not finish restoring the previous installation.' + Errors + #13#10 + 'Backup: ' + Backup;
-    Log(Errors);
-    SuppressibleMsgBox(Errors, mbError, MB_OK, IDOK);
+  if Result = '' then begin
+    RegDeleteKeyIfEmpty(HKLM64, InstallsKey);
+    RegDeleteKeyIfEmpty(HKLM64, '{#RegistryRoot}');
   end;
+end;
+
+procedure DeinitializeSetup;
+var
+  I: Integer;
+  Errors, Instructions: string;
+  Notes: TArrayOfString;
+begin
+  if Replacing and not Installed then begin
+    Errors := RollBack;
+    if Errors <> '' then begin
+      Errors := 'Setup could not restore the previous installation.' + Errors + #13#10 +
+        'Recovery files are in ' + Backup;
+      Instructions := Errors + #13#10#13#10 + 'Close OBS Studio before restoring these files.' + #13#10;
+      for I := 0 to GetArrayLength(Files) - 1 do
+        if Files[I].PreviousHash <> '' then
+          Instructions := Instructions + Files[I].BackupName + ' -> ' + Files[I].Path + #13#10;
+      for I := 0 to GetArrayLength(PreviousUninstallFiles) - 1 do
+        Instructions := Instructions + ExtractFileName(PreviousUninstallFiles[I]) + ' -> ' + PreviousUninstallFiles[I] + #13#10;
+      Instructions := Instructions + 'Import any saved .reg files as an administrator.';
+      SetArrayLength(Notes, 1);
+      Notes[0] := Instructions;
+      Log(Instructions);
+      if not SaveStringsToUTF8File(Backup + '\Recovery.txt', Notes, False) then
+        Log('Could not write recovery instructions.');
+      SuppressibleMsgBox(Errors, mbError, MB_OK, IDOK);
+      Exit;
+    end;
+    Log('Previous plugin files and registration restored.');
+  end;
+  if BackupCreated then
+    if ((GetAttributes(Backup) and $410) <> $10) or not DelTree(Backup, True, True, False) then
+      Log('Could not remove the temporary rollback files: ' + Backup);
+  if not Installed then
+    for I := GetArrayLength(CreatedDirs) - 1 downto 0 do RemoveDir(CreatedDirs[I]);
 end;
 
 function InitializeUninstall: Boolean;
