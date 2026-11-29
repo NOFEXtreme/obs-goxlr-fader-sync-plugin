@@ -484,8 +484,9 @@ begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
   if (PageID = wpFinished) and (Backup <> '') then begin
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'Previous files and restore instructions:' + #13#10 + Backup;
-    WizardForm.FinishedLabel.WordWrap := True;
+      'Previous files and restore instructions:' + #13#10 +
+      WrapLocation(WizardForm.FinishedLabel, Backup);
+    WizardForm.FinishedLabel.AdjustHeight;
   end;
 end;
 

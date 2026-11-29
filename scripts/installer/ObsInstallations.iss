@@ -212,7 +212,7 @@ begin
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
 end;
 
-function WrapLocation(Text: string): string;
+function WrapLocation(LabelControl: TNewStaticText; Text: string): string;
 var
   Measure: TBitmap;
   Start, Cursor, BreakAt, Width: Integer;
@@ -221,10 +221,10 @@ begin
   Start := 1;
   Cursor := 1;
   BreakAt := 0;
-  Width := LocationLabel.Width - ScaleX(4);
+  Width := LabelControl.Width - ScaleX(4);
   Measure := TBitmap.Create;
   try
-    Measure.Canvas.Font.Assign(LocationLabel.Font);
+    Measure.Canvas.Font.Assign(LabelControl.Font);
     // A static label needs explicit break points in paths without spaces.
     while Cursor <= Length(Text) do begin
       if (Ord(Text[Cursor]) >= $D800) and (Ord(Text[Cursor]) <= $DBFF) and
@@ -290,7 +290,8 @@ begin
     LocationLabel.Visible := Error = '';
     if LocationLabel.Visible then begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
-      LocationLabel.Caption := WrapLocation('Plugin location: ' + ModuleDir(Preview) + '\' + ModuleFile);
+      LocationLabel.Caption := WrapLocation(LocationLabel,
+        'Plugin location: ' + ModuleDir(Preview) + '\' + ModuleFile);
       LocationLabel.AdjustHeight;
     end;
   finally
