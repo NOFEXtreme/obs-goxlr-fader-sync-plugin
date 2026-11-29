@@ -206,57 +206,17 @@ function TargetError(const Install: TObsInstall): string;
 begin
   Result := '';
   if Install.Root = '' then Result := 'Select an x64 OBS Studio folder containing bin\64bit\obs64.exe.'
-  else if Install.Major < 32 then Result := 'This version requires OBS Studio 32 or newer.'
+  else if Install.Major < 30 then Result := 'GoXLR Fader Sync needs OBS Studio 30 or later.'
   else if Install.Mode = UnknownMode then Result := 'Choose an installation type. For silent setup use /MODE.'
   else if (Install.Mode = StandardMode) and HasPortableMarker(Install.Root) then
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
-end;
-
-function WrapLocation(LabelControl: TNewStaticText; Text: string): string;
-var
-  Measure: TBitmap;
-  Start, Cursor, BreakAt, Width: Integer;
-begin
-  Result := '';
-  Start := 1;
-  Cursor := 1;
-  BreakAt := 0;
-  Width := LabelControl.Width - ScaleX(4);
-  Measure := TBitmap.Create;
-  try
-    Measure.Canvas.Font.Assign(LabelControl.Font);
-    // A static label needs explicit break points in paths without spaces.
-    while Cursor <= Length(Text) do begin
-      if (Ord(Text[Cursor]) >= $D800) and (Ord(Text[Cursor]) <= $DBFF) and
-        (Cursor < Length(Text)) then Cursor := Cursor + 1;
-      if (Cursor > Start) and
-        (Measure.Canvas.TextWidth(Copy(Text, Start, Cursor - Start + 1)) > Width) then begin
-        if BreakAt < Start then begin
-          BreakAt := Cursor - 1;
-          if (Ord(Text[Cursor]) >= $DC00) and (Ord(Text[Cursor]) <= $DFFF) then
-            BreakAt := BreakAt - 1;
-          if BreakAt < Start then BreakAt := Cursor;
-        end;
-        Result := Result + Copy(Text, Start, BreakAt - Start + 1) + #13#10;
-        Start := BreakAt + 1;
-        Cursor := Start;
-      end
-      else begin
-        if (Text[Cursor] = '\') or (Text[Cursor] = ' ') then BreakAt := Cursor;
-        Cursor := Cursor + 1;
-      end;
-    end;
-  finally
-    Measure.Free;
-  end;
-  Result := Result + Copy(Text, Start, Length(Text));
 end;
 
 procedure UpdateTarget(Sender: TObject);
 var
   Preview: TObsInstall;
   Index: Integer;
-  Error: string;
+  Error, Location: string;
 begin
   if Refreshing then Exit;
   Refreshing := True;
@@ -290,8 +250,9 @@ begin
     LocationLabel.Visible := Error = '';
     if LocationLabel.Visible then begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
-      LocationLabel.Caption := WrapLocation(LocationLabel,
-        'Plugin location: ' + ModuleDir(Preview) + '\' + ModuleFile);
+      if Preview.Mode = StandardMode then Location := SharedPluginRoot
+      else Location := ModuleDir(Preview);
+      LocationLabel.Caption := 'Plugin location:' + #13#10 + Location;
       LocationLabel.AdjustHeight;
     end;
   finally
@@ -401,6 +362,5 @@ begin
     SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
     Result := False;
   end
-  else WizardForm.DirEdit.Text :=
-    ExpandConstant('{commonappdata}\obs-studio\FaderSyncPlugin-installs\') + InstallKey('');
+  else WizardForm.DirEdit.Text := ExpandConstant('{#UninstallRoot}') + '\' + InstallKey('');
 end;

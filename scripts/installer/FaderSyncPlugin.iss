@@ -18,6 +18,8 @@
 #define DllName "FaderSyncPlugin.dll"
 #define Url "https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin"
 #define OriginalLicensePath SourcePath + "..\..\LICENSE"
+#define UninstallRoot "{commonappdata}\obs-studio\FaderSyncPlugin-installs"
+#define RegistryRoot "SOFTWARE\FaderSyncPlugin"
 
 [Setup]
 AppName={#PluginName}
@@ -40,7 +42,7 @@ WizardStyle=modern dynamic
 DisableStartupPrompt=yes
 SetupIconFile=FaderSyncPlugin.ico
 LicenseFile={#LicensePagePath}
-DefaultDirName={commonappdata}\obs-studio\FaderSyncPlugin-installs
+DefaultDirName={#UninstallRoot}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -69,7 +71,17 @@ Source: "{#LicensePath}"; Flags: dontcopy
 Name: "{code:DataDir}"
 
 [Registry]
+Root: HKLM; Subkey: "{#RegistryRoot}"; ValueType: none; Flags: dontcreatekey uninsdeletekeyifempty
+Root: HKLM; Subkey: "{#RegistryRoot}\Installations"; ValueType: none; Flags: dontcreatekey uninsdeletekeyifempty
 Root: HKLM; Subkey: "{code:InstallRegistryKey}"; ValueType: none; Flags: dontcreatekey uninsdeletekey
+
+[UninstallDelete]
+Type: dirifempty; Name: "{code:LicenseDir}\bin\64bit"; Check: IsLegacyStandard
+Type: dirifempty; Name: "{code:LicenseDir}\bin"; Check: IsLegacyStandard
+Type: dirifempty; Name: "{code:DataDir}"
+Type: dirifempty; Name: "{code:LicenseDir}"
+Type: dirifempty; Name: "{app}"
+Type: dirifempty; Name: "{#UninstallRoot}"
 
 [Messages]
 AboutSetupNote=This installer uses RemObjects Pascal Script (Carlo Kok and RemObjects Software). https://github.com/remobjects/pascalscript
@@ -83,7 +95,7 @@ const
   ModuleFile = '{#DllName}';
   LicenseHash = '{#GetSHA256OfFile(LicensePath)}';
   OriginalLicenseHash = '{#GetSHA256OfFile(OriginalLicensePath)}';
-  InstallsKey = 'SOFTWARE\FaderSyncPlugin\Installations';
+  InstallsKey = '{#RegistryRoot}\Installations';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\';
   UnknownMode = 0;
   StandardMode = 1;

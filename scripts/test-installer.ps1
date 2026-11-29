@@ -9,6 +9,7 @@ $ProgressPreference = 'SilentlyContinue'
 $fixture = New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) ('FaderSync-test-' + [guid]::NewGuid()))
 $releases = 'https://github.com/obsproject/obs-studio/releases/download'
 $fixtures = [ordered]@{
+    '30.0.0' = '016d659a488df07f386e8f2ce7a7db977a788db4ac65e6af1119e326a76d44bf'
     '32.2.2' = '4d6e40e3ab155f56b30de517380566a206d74b63cdf5ad49aa596924768f97e1'
     '33.0.0' = '3369a3ecd67b5669a8a08d77357f87cc786d1fba42fbbd1054d841a69f6271a7'
 }
@@ -38,7 +39,7 @@ function Get-FixtureRegistration($Directory) {
 function Test-ObsStartup($Root, $ObsVersion) {
     $bin = Join-Path $Root 'bin/64bit'
     $process = Start-Process (Join-Path $bin 'obs64.exe') -WorkingDirectory $bin `
-        -ArgumentList '--portable', '--disable-shutdown-check', '--multi' -PassThru
+        -ArgumentList '--portable', '--disable-shutdown-check', '--disable-updater', '--multi' -PassThru
     try {
         $logDirectory = Join-Path $Root 'config/obs-studio/logs'
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -46,7 +47,7 @@ function Test-ObsStartup($Root, $ObsVersion) {
                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if ($latest) {
                 $log = Get-Content -LiteralPath $latest.FullName -Raw
-                if ($log -match 'Plugin load failed:|Failed to initialize video[:.]') { break }
+                if ($log -match 'Plugin load failed:|Failed to initialize video[:.]|Tried to register obs_source_info') { break }
                 if ($log -match '==== Startup complete') {
                     $target = [regex]::Escape($version)
                     if ($log -match "(?m)Loading FaderSyncPlugin v$target\r?$" -and
@@ -71,10 +72,16 @@ function Test-ObsStartup($Root, $ObsVersion) {
     }
 }
 
+$uninstallRoot = Join-Path $env:ProgramData 'obs-studio/FaderSyncPlugin-installs'
+$registryRoot = 'HKLM:\SOFTWARE\FaderSyncPlugin'
+$hadUninstallRoot = Test-Path -LiteralPath $uninstallRoot
+$hadRegistryRoot = Test-Path -LiteralPath $registryRoot
+$installations = @()
 try {
     foreach ($obsVersion in $fixtures.Keys) {
-        $archive = Join-Path $fixture.FullName "OBS-$obsVersion.zip"
-        Invoke-WebRequest "$releases/$obsVersion/OBS-Studio-$obsVersion-Windows-x64.zip" -OutFile $archive
+        $filename = if ($obsVersion -eq '30.0.0') { 'OBS-Studio-30.0.zip' } else { "OBS-Studio-$obsVersion-Windows-x64.zip" }
+        $archive = Join-Path $fixture.FullName $filename
+        Invoke-WebRequest "$releases/$obsVersion/$filename" -OutFile $archive
         if ((Get-FileHash -LiteralPath $archive).Hash -ne $fixtures[$obsVersion]) { throw 'OBS archive checksum mismatch.' }
         $target = Join-Path $fixture.FullName "Portable OBS $obsVersion"
         [IO.Compression.ZipFile]::ExtractToDirectory($archive, $target)
@@ -82,40 +89,74 @@ try {
         $null = New-Item -ItemType File -Path $marker -Force
         $keyBytes = [Text.Encoding]::Unicode.GetBytes($target.ToLowerInvariant())
         $id = 'portable-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($keyBytes)).ToLowerInvariant()
-        $directory = Join-Path $env:ProgramData "obs-studio\FaderSyncPlugin-installs\$id"
+        $directory = Join-Path $uninstallRoot $id
         if ((Test-Path -LiteralPath $directory) -or @(Get-FixtureRegistration $directory).Count -ne 0) {
             throw "Expected a new fixture directory: $directory"
         }
-        try {
-            Invoke-Setup $Installer "install-$obsVersion" $target
-            $records = @(Get-FixtureRegistration $directory)
-            if ($records.Count -ne 1) { throw "Expected a single registration for $target." }
-            $registration = $records[0]
-            $uninstaller = $registration.UninstallString.Trim('"')
-            if ((Split-Path -Parent $uninstaller) -ne $directory) { throw 'Unexpected fixture uninstaller path.' }
-            $legacy = $obsVersion.StartsWith('32.')
-            $dll = Join-Path $target $(if ($legacy) { 'obs-plugins/64bit/FaderSyncPlugin.dll' } else { 'plugins/FaderSyncPlugin/FaderSyncPlugin.dll' })
-            $license = Join-Path $target $(if ($legacy) { 'data/obs-plugins/FaderSyncPlugin/LICENSE' } else { 'plugins/FaderSyncPlugin/LICENSE' })
-            if ((Get-FileHash -LiteralPath $dll).Hash -ne $pluginHash -or (Get-FileHash -LiteralPath $license).Hash -ne $licenseHash) {
-                throw "Setup did not install the expected DLL and LICENSE for OBS $obsVersion."
+        $legacy = ([version]$obsVersion).Major -lt 33
+        $dll = Join-Path $target $(if ($legacy) { 'obs-plugins/64bit/FaderSyncPlugin.dll' } else { 'plugins/FaderSyncPlugin/FaderSyncPlugin.dll' })
+        $root = Join-Path $target $(if ($legacy) { 'data/obs-plugins/FaderSyncPlugin' } else { 'plugins/FaderSyncPlugin' })
+        $license = Join-Path $root 'LICENSE'
+        $case = [pscustomobject]@{
+            Version = $obsVersion; Key = $id; Directory = $directory; Root = $root; Dll = $dll; License = $license
+            Registration = $null; Keep = ''; Removed = $false
+        }
+        $installations += $case
+        Invoke-Setup $Installer "install-$obsVersion" $target
+        $records = @(Get-FixtureRegistration $directory)
+        if ($records.Count -ne 1) { throw "Expected one uninstall entry for $target." }
+        $case.Registration = $records[0]
+        if ((Get-FileHash -LiteralPath $dll).Hash -ne $pluginHash -or (Get-FileHash -LiteralPath $license).Hash -ne $licenseHash) {
+            throw "Setup did not install the expected DLL and LICENSE for OBS $obsVersion."
+        }
+        if ($obsVersion -eq '32.2.2') {
+            $case.Keep = Join-Path $root 'keep.txt'
+            Set-Content -LiteralPath $case.Keep -Value 'A file owned by the user.' -NoNewline
+        }
+        Test-ObsStartup $target $obsVersion
+    }
+
+    foreach ($case in $installations) {
+        $uninstaller = $case.Registration.UninstallString.Trim('"')
+        if ((Split-Path -Parent $uninstaller) -ne $case.Directory) { throw 'Unexpected fixture uninstaller path.' }
+        Invoke-Setup $uninstaller "uninstall-$($case.Version)"
+        $case.Removed = $true
+        foreach ($path in @($case.Dll, $case.License, $case.Directory, $case.Registration.PSPath,
+                "$registryRoot\Installations\$($case.Key)")) {
+            if (Test-Path -LiteralPath $path) { throw "Uninstall left $path for OBS $($case.Version)." }
+        }
+        if ($case.Keep) {
+            if ((Get-Content -LiteralPath $case.Keep -Raw) -ne 'A file owned by the user.') {
+                throw 'Uninstall changed a file owned by the user.'
             }
-            Test-ObsStartup $target $obsVersion
-            Invoke-Setup $uninstaller "uninstall-$obsVersion"
-            if ((Test-Path -LiteralPath $dll) -or (Test-Path -LiteralPath $license) -or (Test-Path -LiteralPath $registration.PSPath)) {
-                throw "Setup did not remove the test installation for OBS $obsVersion."
+        } elseif (Test-Path -LiteralPath $case.Root) { throw "Uninstall left the empty folder $($case.Root)." }
+
+        foreach ($other in ($installations | Where-Object { -not $_.Removed })) {
+            if (-not (Test-Path -LiteralPath $other.Registration.PSPath) -or
+                -not (Test-Path -LiteralPath "$registryRoot\Installations\$($other.Key)") -or
+                (Get-FileHash -LiteralPath $other.Dll).Hash -ne $pluginHash -or
+                (Get-FileHash -LiteralPath $other.License).Hash -ne $licenseHash) {
+                throw "Uninstall affected the separate OBS $($other.Version) Portable installation."
             }
         }
-        finally {
-            $hive = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
-            try {
-                foreach ($item in (Get-FixtureRegistration $directory)) {
-                    $hive.DeleteSubKeyTree("SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$($item.PSChildName)", $false)
-                }
-                $hive.DeleteSubKeyTree("SOFTWARE\FaderSyncPlugin\Installations\$id", $false)
-            }
-            finally { $hive.Dispose() }
-            if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
-        }
+        Write-Host "Uninstall cleaned OBS $($case.Version) before fixture cleanup and preserved other installations."
+    }
+    if ((-not $hadRegistryRoot -and (Test-Path -LiteralPath $registryRoot)) -or
+        (-not $hadUninstallRoot -and (Test-Path -LiteralPath $uninstallRoot))) {
+        throw 'Uninstall left an empty parent for plugin installation records.'
     }
 }
-finally { Remove-Item -LiteralPath $fixture.FullName -Recurse -Force }
+finally {
+    $hive = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+    try {
+        foreach ($case in $installations) {
+            foreach ($item in (Get-FixtureRegistration $case.Directory)) {
+                $hive.DeleteSubKeyTree("SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$($item.PSChildName)", $false)
+            }
+            $hive.DeleteSubKeyTree("SOFTWARE\FaderSyncPlugin\Installations\$($case.Key)", $false)
+            if (Test-Path -LiteralPath $case.Directory) { Remove-Item -LiteralPath $case.Directory -Recurse -Force }
+        }
+    }
+    finally { $hive.Dispose() }
+    Remove-Item -LiteralPath $fixture.FullName -Recurse -Force
+}

@@ -121,7 +121,7 @@ begin
   Files[I].PayloadHash := PayloadHash;
 end;
 
-function LicenseDir: string;
+function LicenseDir(Param: string): string;
 begin
   if Target.Mode = StandardMode then Result := SharedPluginRoot
   else if Target.Major < 33 then Result := Target.Root + '\data\obs-plugins\' + ModuleName
@@ -130,8 +130,13 @@ end;
 
 function DataDir(Param: string): string;
 begin
-  Result := LicenseDir;
+  Result := LicenseDir('');
   if (Target.Mode <> PortableMode) or (Target.Major >= 33) then Result := Result + '\data';
+end;
+
+function IsLegacyStandard: Boolean;
+begin
+  Result := (Target.Mode = StandardMode) and (Target.Major < 33);
 end;
 
 function IsPluginLicense(Path: string): Boolean;
@@ -202,7 +207,7 @@ begin
   end;
 
   AddFile(ModuleDir(Target) + '\' + ModuleFile, 'previous.dll', '{#GetSHA256OfFile(PluginBinary)}');
-  AddFile(LicenseDir + '\LICENSE', 'previous-LICENSE', LicenseHash);
+  AddFile(LicenseDir('') + '\LICENSE', 'previous-LICENSE', LicenseHash);
   AddFile(Modern + '\' + ModuleFile, 'modern.dll', '');
   AddLegacyLicense(Modern + '\LICENSE', 'modern-LICENSE');
   if Target.Mode = StandardMode then
@@ -472,10 +477,38 @@ begin
     RaiseException('Could not register the selected OBS installation.');
 end;
 
+procedure RemoveEmptyDir(Path: string);
+begin
+  if (GetAttributes(Path) and $410) = $10 then RemoveDir(Path);
+end;
+
+procedure RemoveOldDirectories;
+var
+  I: Integer;
+  Dir: string;
+begin
+  for I := 0 to GetArrayLength(Files) - 1 do begin
+    if not Files[I].Changed or (Files[I].PayloadHash <> '') then Continue;
+    Dir := ExtractFileDir(Files[I].Path);
+    if PathSame(Dir, SharedPluginRoot + '\bin\64bit') then begin
+      RemoveEmptyDir(Dir);
+      RemoveEmptyDir(ExtractFileDir(Dir));
+    end
+    else if not PathSame(Dir, Target.Root + '\obs-plugins\64bit') and
+      not PathSame(Dir, LicenseDir('')) then begin
+      RemoveEmptyDir(Dir + '\data');
+      RemoveEmptyDir(Dir);
+    end;
+  end;
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step = ssInstall then InstallPayload;
-  if Step = ssPostInstall then Installed := True;
+  if Step = ssPostInstall then begin
+    Installed := True;
+    RemoveOldDirectories;
+  end;
 end;
 
 procedure CurPageChanged(PageID: Integer);
@@ -483,9 +516,10 @@ begin
   if PageID = wpLicense then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
   if (PageID = wpFinished) and (Backup <> '') then begin
+    WizardForm.FinishedLabel.ShowAccelChar := False;
+    WizardForm.FinishedLabel.WordWrap := True;
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'Previous files and restore instructions:' + #13#10 +
-      WrapLocation(WizardForm.FinishedLabel, Backup);
+      'Previous files and restore instructions:' + #13#10 + Backup;
     WizardForm.FinishedLabel.AdjustHeight;
   end;
 end;
@@ -617,7 +651,7 @@ begin
   // Reserve delete access to both files before either can become delete-pending.
   Binary := OpenPluginForRemoval(ModuleDir(Target) + '\' + ModuleFile);
   try
-    License := OpenPluginForRemoval(LicenseDir + '\LICENSE');
+    License := OpenPluginForRemoval(LicenseDir('') + '\LICENSE');
     try
       if not SetRemoval(License, 1) then
         RaiseException('Could not remove the plugin license. ' + SysErrorMessage(DLLGetLastError));
