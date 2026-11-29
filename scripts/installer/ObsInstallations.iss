@@ -12,7 +12,6 @@ var
   TargetPage: TInputDirWizardPage;
   Instances: TNewComboBox;
   StatusLabel, LocationLabel: TNewStaticText;
-  Location: TNewMemo;
   Modes: TNewComboBox;
   ObsArgument, PreviewRoot: string;
   ModeArgument: Integer;
@@ -174,15 +173,6 @@ begin
   AddInstall(ExpandConstant('{localappdata}\Programs\obs-studio'), StandardMode);
 end;
 
-function ModeName(Mode: Integer): string;
-begin
-  case Mode of
-    StandardMode: Result := 'Standard';
-    PortableMode: Result := 'Portable';
-    else Result := '';
-  end;
-end;
-
 function SharedPluginRoot: string;
 begin
   Result := ExpandConstant('{commonappdata}\obs-studio\plugins\') + ModuleName;
@@ -238,6 +228,11 @@ begin
       else TargetPage.Values[0] := '';
     end;
     Preview := RecommendedTarget;
+    if Instances.Visible then begin
+      Index := FindInstall(Preview.Root);
+      if Index < 0 then Index := GetArrayLength(Installs);
+      Instances.ItemIndex := Index;
+    end;
     Modes.Enabled := Preview.Root <> '';
     if (Sender = nil) and (Preview.Root <> '') and (ModeArgument <> UnknownMode) then
       Modes.ItemIndex := ModeArgument - 1
@@ -253,11 +248,10 @@ begin
     end;
     StatusLabel.AdjustHeight;
     LocationLabel.Visible := Error = '';
-    Location.Visible := LocationLabel.Visible;
-    if Location.Visible then begin
+    if LocationLabel.Visible then begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
-      Location.Top := LocationLabel.Top + LocationLabel.Height + ScaleY(4);
-      Location.Text := ModuleDir(Preview) + '\' + ModuleFile;
+      LocationLabel.Caption := 'Plugin location: ' + ModuleDir(Preview) + '\' + ModuleFile;
+      LocationLabel.AdjustHeight;
     end;
   finally
     Refreshing := False;
@@ -294,7 +288,7 @@ begin
   Instances.Top := TargetPage.Edits[0].Top;
   Instances.Visible := Multi;
   for I := 0 to GetArrayLength(Installs) - 1 do
-    Instances.Items.Add('OBS ' + Installs[I].Version + ' (' + ModeName(Installs[I].Mode) + ') - ' + Installs[I].Root);
+    Instances.Items.Add('OBS ' + Installs[I].Version + ' - ' + Installs[I].Root);
   Instances.Items.Add('Choose another folder');
   if Multi then begin
     TargetPage.Edits[0].Top := Instances.Top + Instances.Height + ScaleY(8);
@@ -322,16 +316,10 @@ begin
   StatusLabel.Width := TargetPage.SurfaceWidth;
   LocationLabel := TNewStaticText.Create(WizardForm);
   LocationLabel.Parent := TargetPage.Surface;
-  LocationLabel.Caption := 'Plugin location:';
-  Location := TNewMemo.Create(WizardForm);
-  Location.Parent := TargetPage.Surface;
-  Location.ReadOnly := True;
-  Location.WantReturns := False;
-  Location.WordWrap := True;
-  Location.ScrollBars := ssVertical;
-  Location.Width := TargetPage.SurfaceWidth;
-  Location.Height := ScaleY(45);
-  LocationLabel.FocusControl := Location;
+  LocationLabel.AutoSize := False;
+  LocationLabel.ShowAccelChar := False;
+  LocationLabel.WordWrap := True;
+  LocationLabel.Width := TargetPage.SurfaceWidth;
 
   if ObsArgument <> '' then TargetPage.Values[0] := ObsArgument
   else if GetArrayLength(Installs) = 1 then TargetPage.Values[0] := Installs[0].Root;
@@ -374,11 +362,4 @@ begin
   end
   else WizardForm.DirEdit.Text :=
     ExpandConstant('{commonappdata}\obs-studio\FaderSyncPlugin-installs\') + InstallKey('');
-end;
-
-function UpdateReadyMemo(Space, NewLine, UserInfo, DirInfo, TypeInfo, ComponentsInfo, GroupInfo, TasksInfo: string): string;
-begin
-  Result := 'OBS Studio ' + Target.Version + ' (' + ModeName(Target.Mode) + ')' + NewLine +
-    Space + Target.Root + NewLine + NewLine + 'Plugin location:' + NewLine +
-    Space + ModuleDir(Target) + '\' + ModuleFile;
 end;

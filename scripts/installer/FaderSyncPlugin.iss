@@ -43,6 +43,7 @@ LicenseFile={#LicensePagePath}
 DefaultDirName={commonappdata}\obs-studio\FaderSyncPlugin-installs
 DisableDirPage=yes
 DisableProgramGroupPage=yes
+DisableReadyPage=yes
 DirExistsWarning=no
 UsePreviousAppDir=no
 UsePreviousLanguage=no
@@ -72,6 +73,9 @@ Root: HKLM; Subkey: "{code:InstallRegistryKey}"; ValueType: none; Flags: dontcre
 
 [Messages]
 AboutSetupNote=This installer uses RemObjects Pascal Script (Carlo Kok and RemObjects Software). https://github.com/remobjects/pascalscript
+ExitSetupMessage=Are you sure you want to exit Setup?
+FinishedHeadingLabel=Installation complete
+FinishedLabelNoIcons=GoXLR Fader Sync is installed. Open OBS Studio and add the Sync volume with GoXLR Channel filter to an audio source.
 
 [Code]
 const
