@@ -28,17 +28,15 @@ public class SocketClient : IDisposable
         await _client.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<string> ReadMessageAsync(CancellationToken cancellationToken) => ReadMessageAsync(_client, cancellationToken);
-
-    internal static async Task<string> ReadMessageAsync(Stream stream, CancellationToken cancellationToken)
+    public async Task<string> ReadMessageAsync(CancellationToken cancellationToken)
     {
         var lengthBytes = new byte[sizeof(uint)];
-        await stream.ReadExactlyAsync(lengthBytes, cancellationToken).ConfigureAwait(false);
+        await _client.ReadExactlyAsync(lengthBytes, cancellationToken).ConfigureAwait(false);
         var length = BinaryPrimitives.ReadUInt32BigEndian(lengthBytes);
         if (length > MaxMessageLength) throw new InvalidDataException("GoXLR Utility IPC message is too large.");
 
         var messageBytes = new byte[(int)length];
-        await stream.ReadExactlyAsync(messageBytes, cancellationToken).ConfigureAwait(false);
+        await _client.ReadExactlyAsync(messageBytes, cancellationToken).ConfigureAwait(false);
         return Encoding.UTF8.GetString(messageBytes);
     }
 

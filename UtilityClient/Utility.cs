@@ -41,13 +41,6 @@ public class Utility : WebsocketClient
         await GetStatusAsync(uri, timeout.Token).ConfigureAwait(false);
     }
 
-    public async Task ConnectAsync(Uri uri, CancellationToken cancellationToken = default)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ConnectionTimeout);
-        await GetStatusAsync(uri, timeout.Token).ConfigureAwait(false);
-    }
-
     private async Task GetStatusAsync(Uri uri, CancellationToken cancellationToken)
     {
         await OpenAsync(uri, cancellationToken).ConfigureAwait(false);
