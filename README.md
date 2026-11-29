@@ -25,6 +25,8 @@ Close OBS Studio. Download the installer or ZIP for your setup from [Releases](h
 
 ### Windows
 
+The Windows installer is unsigned, so Microsoft Defender SmartScreen may display a warning. Verify your download using `SHA256SUMS.txt` before proceeding.
+
 Run `FaderSyncPlugin-win-x64-installer.exe`, check the OBS folder and choose **Standard** or **Portable**. Choose **Portable** if you launch OBS with `--portable` and the folder has no portable marker.
 
 Existing filters keep their settings. On upgrade, Setup saves recognized previous files and `Restore.txt` in `FaderSyncPlugin-backups`. To uninstall a Setup installation, use **Installed apps** in Windows.
