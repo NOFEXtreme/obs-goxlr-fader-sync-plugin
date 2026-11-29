@@ -16,27 +16,47 @@ test -s "$package/FaderSyncPlugin-linux-x64.zip"
 test -s "$package/FaderSyncPlugin-linux-x64-obs32.zip"
 echo "Package is in $package"
 
+is_plugin_binary() {
+    [[ -f $1 && ! -L $1 ]] && grep -aqF -- 'GoXlrChannelSyncFilter' "$1"
+}
+
+is_plugin_license() {
+    [[ -f $1 && ! -L $1 ]] &&
+        { cmp -s -- "$root/LICENSE" "$1" || grep -qxF -- 'Third-party notices for GoXLR Fader Sync Plugin' "$1"; }
+}
+
 if [[ $# -eq 1 ]]; then
     if pgrep -x obs >/dev/null; then
         echo "Close OBS Studio before installing the plugin." >&2
         exit 1
     fi
-    obs_version=$(obs --version) || { echo "Install native OBS Studio 32 or 33 before using --install." >&2; exit 1; }
-    if [[ ! $obs_version =~ ^OBS\ Studio\ -\ (32|33)\. ]]; then
-        echo "Expected OBS Studio 32 or 33, found: $obs_version" >&2
+    obs_version=$(obs --version) || { echo "Install native OBS Studio 30 or later before using --install." >&2; exit 1; }
+    if [[ ! $obs_version =~ ^OBS\ Studio\ -\ ([1-9][0-9]*)\. ]] || (( BASH_REMATCH[1] < 30 )); then
+        echo "GoXLR Fader Sync needs OBS Studio 30 or later. Found: $obs_version" >&2
         exit 1
     fi
+    obs_major=${BASH_REMATCH[1]}
     legacy="${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins/FaderSyncPlugin"
     modern="${XDG_DATA_HOME:-$HOME/.local/share}/obs-studio/plugins/FaderSyncPlugin"
     target_dir=$legacy
     layout=FaderSyncPlugin-linux-x64-obs32
-    # OBS 33 prefers the modern copy. Update a legacy-only installation in place.
-    if [[ ${BASH_REMATCH[1]} == 33 && ( -e "$modern/FaderSyncPlugin.so" || ! -e "$legacy/bin/64bit/FaderSyncPlugin.so" ) ]]; then
+    module="$target_dir/bin/64bit/FaderSyncPlugin.so"
+    if (( obs_major >= 33 )); then
         target_dir=$modern
         layout=FaderSyncPlugin-linux-x64
+        module="$target_dir/FaderSyncPlugin.so"
     fi
     if [[ -L $target_dir || ( -e $target_dir && ! -d $target_dir ) ]]; then
         echo "Expected a plugin directory at $target_dir." >&2
+        exit 1
+    fi
+    if [[ -e $module || -L $module ]] && ! is_plugin_binary "$module"; then
+        echo "The file at $module does not belong to GoXLR Fader Sync." >&2
+        exit 1
+    fi
+    license="$target_dir/LICENSE"
+    if [[ -e $license || -L $license ]] && ! is_plugin_license "$license"; then
+        echo "The file at $license does not belong to GoXLR Fader Sync." >&2
         exit 1
     fi
 
@@ -67,5 +87,17 @@ if [[ $# -eq 1 ]]; then
         mv -T -- "$target_dir" "$stage/previous"
     fi
     mv -T -- "$stage/new" "$target_dir"
+
+    legacy_module="$legacy/bin/64bit/FaderSyncPlugin.so"
+    # Install the preferred copy before removing files from the legacy layout.
+    if (( obs_major >= 33 )) && [[ ! -L $legacy && ! -L $legacy/bin && ! -L $legacy/bin/64bit ]] &&
+        is_plugin_binary "$legacy_module"; then
+        rm -- "$legacy_module"
+        rmdir -- "$legacy/bin/64bit" "$legacy/bin" 2>/dev/null || true
+        if [[ ! $legacy -ef $modern ]]; then
+            if is_plugin_license "$legacy/LICENSE"; then rm -- "$legacy/LICENSE"; fi
+            rmdir -- "$legacy/data" "$legacy" 2>/dev/null || true
+        fi
+    fi
     echo "Plugin installed in $target_dir"
 fi

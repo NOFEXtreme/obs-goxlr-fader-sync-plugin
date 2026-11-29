@@ -46,6 +46,7 @@ def check_obs(archives, *, modern=False, legacy=False):
             modules = {line.split(maxsplit=5)[-1] for line in maps if line.endswith("/FaderSyncPlugin.so")}
             assert modules == {str(expected)}, modules
             assert output.count(loading) == 1, output
+            assert "Tried to register obs_source_info" not in output, output
             assert re.search(r"(?m)^info: +FaderSyncPlugin\.so$", output)
             print(f"OBS frontend loaded {expected.relative_to(root)} (modern={modern}, legacy={legacy}).")
         finally:
@@ -60,6 +61,6 @@ def check_obs(archives, *, modern=False, legacy=False):
 
 version, source = sys.argv[1:]
 check_obs(Path(source), legacy=True)
-if version.startswith("33."):
+if int(version.split(".", 1)[0]) >= 33:
     check_obs(Path(source), modern=True)
     check_obs(Path(source), modern=True, legacy=True)
