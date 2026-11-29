@@ -26,6 +26,8 @@ def check_obs(archives, *, modern=False, legacy=False):
 
         expected = (modern_root / "FaderSyncPlugin/FaderSyncPlugin.so" if modern else
                     legacy_root / "FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so")
+        for plugin_root in (legacy_root, modern_root):
+            assert not (plugin_root / "FaderSyncPlugin/data").exists(), plugin_root
         env = dict(os.environ, XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(data),
                    XDG_RUNTIME_DIR=str(runtime), QT_QPA_PLATFORM="xcb", LIBGL_ALWAYS_SOFTWARE="1")
         log_path = root / "obs.log"

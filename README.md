@@ -24,13 +24,15 @@ The curve matches the measured GoXLR Full levels within 0.003 dB on firmware `1.
 
 Close OBS Studio and download the installer or ZIP for your setup. [Releases](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases)
 
+If you update the original 1.4.0 plugin with a ZIP, remove its old `bin/64bit/UtilityClient.pdb` and its `data` folder if empty.
+
 ### Windows
 
 The Windows installer is unsigned, so Microsoft Defender SmartScreen may display a warning. Verify your download using `SHA256SUMS.txt` before proceeding.
 
 Run `FaderSyncPlugin-win-x64-installer.exe` and check the OBS folder and installation type. Choose **Portable** for a portable OBS copy, including one you start with `--portable`.
 
-Existing filters keep their settings. During an update, Setup saves the previous plugin files it recognizes and a `Restore.txt` guide in `FaderSyncPlugin-backups`. Uninstall from **Installed apps** in Windows.
+Existing filters keep their settings. Uninstall from **Installed apps** in Windows.
 
 <details>
 <summary>Install from a Windows ZIP</summary>

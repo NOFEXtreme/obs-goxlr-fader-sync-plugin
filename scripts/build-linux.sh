@@ -25,6 +25,26 @@ is_plugin_license() {
         { cmp -s -- "$root/LICENSE" "$1" || grep -qxF -- 'Third-party notices for GoXLR Fader Sync Plugin' "$1"; }
 }
 
+remove_legacy_files() {
+    local directory=$1 retired=$2
+    local binary="$directory/bin/64bit/FaderSyncPlugin.so"
+    local symbols="$directory/bin/64bit/UtilityClient.pdb"
+    if [[ -L $directory || -L $directory/bin || -L $directory/bin/64bit ]]; then return; fi
+
+    if [[ -f $symbols && ! -L $symbols ]] &&
+        [[ $(sha256sum < "$symbols") == '9e654e1a3c5d5f6b5ff2d2dd72e86ee9a8d70bfa671e9e9cbf9c8fced6a4966b  -' ]]; then
+        rm -- "$symbols"
+    fi
+    if (( obs_major >= 33 )); then
+        if is_plugin_binary "$binary"; then
+            rm -- "$binary"
+            if [[ $retired == yes ]] && is_plugin_license "$directory/LICENSE"; then rm -- "$directory/LICENSE"; fi
+        fi
+        rmdir -- "$directory/bin/64bit" "$directory/bin" 2>/dev/null || true
+    fi
+    rmdir -- "$directory/data" 2>/dev/null || true
+}
+
 if [[ $# -eq 1 ]]; then
     if pgrep -x obs >/dev/null; then
         echo "Close OBS Studio before installing the plugin." >&2
@@ -81,6 +101,7 @@ if [[ $# -eq 1 ]]; then
     mkdir -- "$stage/new"
     if [[ -d $target_dir ]]; then
         cp -a -- "$target_dir/." "$stage/new/"
+        remove_legacy_files "$stage/new" no
     fi
     cp -a --remove-destination -- "$package/$layout/FaderSyncPlugin/." "$stage/new/"
     if [[ -d $target_dir ]]; then
@@ -88,16 +109,10 @@ if [[ $# -eq 1 ]]; then
     fi
     mv -T -- "$stage/new" "$target_dir"
 
-    legacy_module="$legacy/bin/64bit/FaderSyncPlugin.so"
     # Install the preferred copy before removing files from the legacy layout.
-    if (( obs_major >= 33 )) && [[ ! -L $legacy && ! -L $legacy/bin && ! -L $legacy/bin/64bit ]] &&
-        is_plugin_binary "$legacy_module"; then
-        rm -- "$legacy_module"
-        rmdir -- "$legacy/bin/64bit" "$legacy/bin" 2>/dev/null || true
-        if [[ ! $legacy -ef $modern ]]; then
-            if is_plugin_license "$legacy/LICENSE"; then rm -- "$legacy/LICENSE"; fi
-            rmdir -- "$legacy/data" "$legacy" 2>/dev/null || true
-        fi
+    if (( obs_major >= 33 )) && [[ -d $legacy && ! -L $legacy && ! $legacy -ef $modern ]]; then
+        remove_legacy_files "$legacy" yes
+        rmdir -- "$legacy" 2>/dev/null || true
     fi
     echo "Plugin installed in $target_dir"
 fi
