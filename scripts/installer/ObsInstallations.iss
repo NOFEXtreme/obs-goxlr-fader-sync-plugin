@@ -20,7 +20,7 @@ var
 function GetStringTypes(InfoType: DWORD; Text: string; Count: Integer; var Types: Word): LongBool;
   external 'GetStringTypeW@kernel32.dll stdcall setuponly';
 function GetTextFit(DC: HDC; Text: string; Count, Width: Integer; var Fit: Integer;
-  Advances: NativeUInt; var Extent: TPoint): LongBool;
+  Advances: NativeUInt; var Extent: TPoint): Integer;
   external 'GetTextExtentExPointW@gdi32.dll stdcall setuponly';
 
 function NormalizeRoot(Path: string): string;
@@ -240,7 +240,7 @@ begin
     // WordWrap cannot split a long path component. Ask GDI how many characters fit in each line.
     while Offset < Length(Path) do begin
       Tail := Copy(Path, Offset + 1, Length(Path));
-      if not GetTextFit(Measure.Canvas.Handle, Tail, Length(Tail), Width, Fit, 0, Extent) or
+      if (GetTextFit(Measure.Canvas.Handle, Tail, Length(Tail), Width, Fit, 0, Extent) = 0) or
         (Fit <= 0) or (Fit >= Length(Tail)) then begin
         Result := Result + Tail;
         Break;
