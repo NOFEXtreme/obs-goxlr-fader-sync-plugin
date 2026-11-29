@@ -212,6 +212,46 @@ begin
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
 end;
 
+function WrapLocation(Text: string): string;
+var
+  Measure: TBitmap;
+  Start, Cursor, BreakAt, Width: Integer;
+begin
+  Result := '';
+  Start := 1;
+  Cursor := 1;
+  BreakAt := 0;
+  Width := LocationLabel.Width - ScaleX(4);
+  Measure := TBitmap.Create;
+  try
+    Measure.Canvas.Font.Assign(LocationLabel.Font);
+    // A static label needs explicit break points in paths without spaces.
+    while Cursor <= Length(Text) do begin
+      if (Ord(Text[Cursor]) >= $D800) and (Ord(Text[Cursor]) <= $DBFF) and
+        (Cursor < Length(Text)) then Cursor := Cursor + 1;
+      if (Cursor > Start) and
+        (Measure.Canvas.TextWidth(Copy(Text, Start, Cursor - Start + 1)) > Width) then begin
+        if BreakAt < Start then begin
+          BreakAt := Cursor - 1;
+          if (Ord(Text[Cursor]) >= $DC00) and (Ord(Text[Cursor]) <= $DFFF) then
+            BreakAt := BreakAt - 1;
+          if BreakAt < Start then BreakAt := Cursor;
+        end;
+        Result := Result + Copy(Text, Start, BreakAt - Start + 1) + #13#10;
+        Start := BreakAt + 1;
+        Cursor := Start;
+      end
+      else begin
+        if (Text[Cursor] = '\') or (Text[Cursor] = ' ') then BreakAt := Cursor;
+        Cursor := Cursor + 1;
+      end;
+    end;
+  finally
+    Measure.Free;
+  end;
+  Result := Result + Copy(Text, Start, Length(Text));
+end;
+
 procedure UpdateTarget(Sender: TObject);
 var
   Preview: TObsInstall;
@@ -250,7 +290,7 @@ begin
     LocationLabel.Visible := Error = '';
     if LocationLabel.Visible then begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
-      LocationLabel.Caption := 'Plugin location: ' + ModuleDir(Preview) + '\' + ModuleFile;
+      LocationLabel.Caption := WrapLocation('Plugin location: ' + ModuleDir(Preview) + '\' + ModuleFile);
       LocationLabel.AdjustHeight;
     end;
   finally
