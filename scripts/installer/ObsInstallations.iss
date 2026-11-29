@@ -17,6 +17,9 @@ var
   ModeArgument: Integer;
   Refreshing: Boolean;
 
+function GetStringTypes(InfoType: DWORD; Text: string; Count: Integer; var Types: Word): LongBool;
+  external 'GetStringTypeW@kernel32.dll stdcall setuponly';
+
 function NormalizeRoot(Path: string): string;
 begin
   StringChangeEx(Path, '/', '\', True);
@@ -212,6 +215,30 @@ begin
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
 end;
 
+function DisplayPath(Path: string): string;
+var
+  Types: array of Word;
+  I, BreakAt: Integer;
+begin
+  Result := Path;
+  if Path = '' then Exit;
+  SetArrayLength(Types, Length(Path));
+  if not GetStringTypes(4, Path, Length(Path), Types[0]) then Exit;
+
+  Result := '';
+  BreakAt := 0;
+  // Give WordWrap break points in long components, without splitting a surrogate pair or combining mark.
+  for I := 1 to Length(Path) - 1 do begin
+    Result := Result + Path[I];
+    if ((Path[I] = '\') or (I - BreakAt >= 16)) and ((Types[I] and $1007) = 0) and
+      (Path[I] <> #8205) and (Path[I + 1] <> #8205) then begin
+      Result := Result + #8203;
+      BreakAt := I;
+    end;
+  end;
+  Result := Result + Path[Length(Path)];
+end;
+
 procedure UpdateTarget(Sender: TObject);
 var
   Preview: TObsInstall;
@@ -252,7 +279,7 @@ begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
       if Preview.Mode = StandardMode then Location := SharedPluginRoot
       else Location := ModuleDir(Preview);
-      LocationLabel.Caption := 'Plugin location:' + #13#10 + Location;
+      LocationLabel.Caption := 'Plugin location:' + #13#10 + DisplayPath(Location);
       LocationLabel.AdjustHeight;
     end;
   finally

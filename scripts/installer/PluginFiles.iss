@@ -519,7 +519,7 @@ begin
     WizardForm.FinishedLabel.ShowAccelChar := False;
     WizardForm.FinishedLabel.WordWrap := True;
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'Previous files and restore instructions:' + #13#10 + Backup;
+      'Previous files and restore instructions:' + #13#10 + DisplayPath(Backup);
     WizardForm.FinishedLabel.AdjustHeight;
   end;
 end;
