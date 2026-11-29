@@ -10,13 +10,13 @@ public static class Plugin
     private static readonly Logger Log = new(nameof(Plugin));
 
     [UnmanagedCallersOnly(EntryPoint = "obs_module_set_pointer", CallConvs = [typeof(CallConvCdecl)])]
-    public static unsafe void obs_module_set_pointer(obs_module* obsModulePointer)
+    public static unsafe void SetModulePointer(obs_module* module)
     {
         // Required by libobs even without module-owned data.
     }
 
     [UnmanagedCallersOnly(EntryPoint = "obs_module_ver", CallConvs = [typeof(CallConvCdecl)])]
-    public static uint obs_module_ver()
+    public static uint GetModuleVersion()
     {
         var major = (uint)Obs.Version.Major;
         var minor = (uint)Obs.Version.Minor;
@@ -26,7 +26,7 @@ public static class Plugin
     }
 
     [UnmanagedCallersOnly(EntryPoint = "obs_module_load", CallConvs = [typeof(CallConvCdecl)])]
-    public static bool obs_module_load()
+    public static bool Load()
     {
         try
         {
@@ -47,7 +47,7 @@ public static class Plugin
     }
 
     [UnmanagedCallersOnly(EntryPoint = "obs_module_unload", CallConvs = [typeof(CallConvCdecl)])]
-    public static void obs_module_unload()
+    public static void Unload()
     {
         try
         {

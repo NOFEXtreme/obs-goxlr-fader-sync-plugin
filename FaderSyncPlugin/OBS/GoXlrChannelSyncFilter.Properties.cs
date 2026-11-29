@@ -132,7 +132,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
     private static bool SubmixAvailable(JsonObject? mixers, string serial, string channel)
     {
         var levels = (mixers?[serial] as JsonObject)?["levels"] as JsonObject;
-        return !HasSharedVolume(channel) && TryReadLevel(SubmixVolume(levels?["submix"], channel), out _);
+        return !HasSharedVolume(channel) && TryReadLevel(GetSubmixVolume(levels?["submix"], channel), out _);
     }
 
     private static string? DeviceType(JsonNode? mixer) =>

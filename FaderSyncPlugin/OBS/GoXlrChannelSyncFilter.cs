@@ -147,7 +147,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         var submix = levels["submix"];
         // Utility provides B for inputs only. A missing or disabled Submix uses the common level.
         var volume = settings.SubmixB && !HasSharedVolume(settings.ChannelName) && submix is not null
-            ? SubmixVolume(submix, settings.ChannelName)
+            ? GetSubmixVolume(submix, settings.ChannelName)
             : (levels["volumes"] as JsonObject)?[settings.ChannelName];
 
         if (!TryReadLevel(volume, out level))
@@ -183,6 +183,18 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         return faders.ContainsKey("A") && faders.ContainsKey("B") && faders.ContainsKey("C") && faders.ContainsKey("D");
     }
 
+    private static JsonNode? GetSubmixVolume(JsonNode? submix, string channel)
+    {
+        var inputs = (submix as JsonObject)?["inputs"] as JsonObject;
+        return (inputs?[channel] as JsonObject)?["volume"];
+    }
+
+    private static bool TryReadLevel(JsonNode? node, out int level)
+    {
+        level = 0;
+        return node is JsonValue value && value.TryGetValue(out level) && level is >= 0 and <= 255;
+    }
+
     private static void ApplyVolumeAndMute(obs_source* target, FilterSettings settings, float volume, bool muted)
     {
         if (settings.MuteViaVolume && muted) volume = 0;
@@ -196,18 +208,6 @@ internal static unsafe partial class GoXlrChannelSyncFilter
 
         if (settings.VerboseLogging && (volumeChanged || muteChanged))
             Log.Info($"Synchronized '{settings.ChannelName}' (target gain: {volume}, GoXLR muted: {muted})");
-    }
-
-    private static JsonNode? SubmixVolume(JsonNode? submix, string channel)
-    {
-        var inputs = (submix as JsonObject)?["inputs"] as JsonObject;
-        return (inputs?[channel] as JsonObject)?["volume"];
-    }
-
-    private static bool TryReadLevel(JsonNode? node, out int level)
-    {
-        level = 0;
-        return node is JsonValue value && value.TryGetValue(out level) && level is >= 0 and <= 255;
     }
 
     private static FilterSettings ReadSettings(obs_data* settings)
