@@ -176,7 +176,7 @@ jobs:
           curl --fail --location --retry 3 --output obs.deb "https://github.com/obsproject/obs-studio/releases/download/$OBS_VERSION/$OBS_PACKAGE"
           printf '%s  obs.deb\n' "$OBS_PACKAGE_HASH" | sha256sum -c
           sudo apt-get update
-          sudo apt-get install -y ./obs.deb xvfb xauth
+          sudo apt-get install -y ./obs.deb qt6-qpa-plugins xvfb xauth
           obs --version
           xvfb-run -a python3 "$GITHUB_WORKSPACE/scripts/test-obs-linux.py" "$OBS_VERSION" "$GITHUB_WORKSPACE/artifacts"
 
