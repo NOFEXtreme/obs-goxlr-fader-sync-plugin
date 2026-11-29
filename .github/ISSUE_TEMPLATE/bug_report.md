@@ -1,30 +1,21 @@
 ---
 name: Bug report
-about: Create a report to help us improve
-title: "[Bug]: "
-labels: ''
-assignees: ''
-
+about: Report a problem with GoXLR Fader Sync
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+### System
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+- Operating system and version:
+- OBS Studio version:
+- GoXLR Utility version:
+- GoXLR Fader Sync version:
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+### What happened?
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+Describe the problem and how to reproduce it. Include the channel, Submix, or Mute Behavior if it matters.
 
-**Operating System**
-Windows / Linux
+### What did you expect?
 
-**Other installed OBS plugins**
-Are you using any other OBS plugins?
+### Logs or screenshots
+
+Attach an OBS log from the session with the problem, or a screenshot if it helps show what happened.
