@@ -237,7 +237,7 @@ var
 begin
   if Target.Mode <> StandardMode then Exit;
   for I := 0 to GetArrayLength(Installs) - 1 do begin
-    if (Installs[I].Mode <> StandardMode) or (Installs[I].Major < 32) then Continue;
+    if (Installs[I].Mode <> StandardMode) or (Installs[I].Major < MinimumObsMajor) then Continue;
     if (Installs[I].Major < 33) <> (Target.Major < 33) then
       RaiseException('OBS ' + Installs[I].Version + ' at ' + Installs[I].Root +
         ' needs a different layout in the shared ProgramData directory. Choose a Portable installation to keep them independent.');

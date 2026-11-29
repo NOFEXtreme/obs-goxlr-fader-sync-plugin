@@ -212,7 +212,8 @@ function TargetError(const Install: TObsInstall): string;
 begin
   Result := '';
   if Install.Root = '' then Result := 'Select an x64 OBS Studio folder containing bin\64bit\obs64.exe.'
-  else if Install.Major < 30 then Result := 'GoXLR Fader Sync needs OBS Studio 30 or later.'
+  else if Install.Major < MinimumObsMajor then
+    Result := Format('{#PluginName} needs OBS Studio %d or later.', [MinimumObsMajor])
   else if Install.Mode = UnknownMode then Result := 'Choose an installation type. For silent setup use /MODE.'
   else if (Install.Mode = StandardMode) and HasPortableMarker(Install.Root) then
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';

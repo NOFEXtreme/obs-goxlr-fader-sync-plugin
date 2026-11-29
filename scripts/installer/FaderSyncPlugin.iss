@@ -100,6 +100,7 @@ const
   UnknownMode = 0;
   StandardMode = 1;
   PortableMode = 2;
+  MinimumObsMajor = 30;
   ObsExe = '\bin\64bit\obs64.exe';
 
 #include "ObsInstallations.iss"
