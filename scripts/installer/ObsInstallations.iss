@@ -19,6 +19,9 @@ var
 
 function GetStringTypes(InfoType: DWORD; Text: string; Count: Integer; var Types: Word): LongBool;
   external 'GetStringTypeW@kernel32.dll stdcall setuponly';
+function GetTextFit(DC: HDC; Text: string; Count, Width: Integer; var Fit: Integer;
+  Advances: NativeUInt; var Extent: TPoint): LongBool;
+  external 'GetTextExtentExPointW@gdi32.dll stdcall setuponly';
 
 function NormalizeRoot(Path: string): string;
 begin
@@ -215,28 +218,41 @@ begin
     Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
 end;
 
-function DisplayPath(Path: string): string;
+function DisplayPath(LabelControl: TNewStaticText; Path: string): string;
 var
+  Measure: TBitmap;
   Types: array of Word;
-  I, BreakAt: Integer;
+  Width, Offset, Fit: Integer;
+  Tail: string;
+  Extent: TPoint;
 begin
   Result := Path;
-  if Path = '' then Exit;
-  SetArrayLength(Types, Length(Path));
-  if not GetStringTypes(4, Path, Length(Path), Types[0]) then Exit;
+  Width := LabelControl.Width - 2;
+  Measure := TBitmap.Create;
+  try
+    Measure.Canvas.Font.Assign(LabelControl.Font);
+    if Measure.Canvas.TextWidth(Path) <= Width then Exit;
 
-  Result := '';
-  BreakAt := 0;
-  // Give WordWrap break points in long components, without splitting a surrogate pair or combining mark.
-  for I := 1 to Length(Path) - 1 do begin
-    Result := Result + Path[I];
-    if ((Path[I] = '\') or (I - BreakAt >= 16)) and ((Types[I] and $1007) = 0) and
-      (Path[I] <> #8205) and (Path[I + 1] <> #8205) then begin
-      Result := Result + #8203;
-      BreakAt := I;
+    SetArrayLength(Types, Length(Path));
+    if not GetStringTypes(4, Path, Length(Path), Types[0]) then Exit;
+    Result := '';
+    Offset := 0;
+    // WordWrap cannot split a long path component. Ask GDI how many characters fit in each line.
+    while Offset < Length(Path) do begin
+      Tail := Copy(Path, Offset + 1, Length(Path));
+      if not GetTextFit(Measure.Canvas.Handle, Tail, Length(Tail), Width, Fit, 0, Extent) or
+        (Fit <= 0) or (Fit >= Length(Tail)) then begin
+        Result := Result + Tail;
+        Break;
+      end;
+      // Keep low surrogates and combining marks with their preceding character.
+      while (Fit > 1) and ((Types[Offset + Fit] and $1007) <> 0) do Fit := Fit - 1;
+      Result := Result + Copy(Tail, 1, Fit) + #13#10;
+      Offset := Offset + Fit;
     end;
+  finally
+    Measure.Free;
   end;
-  Result := Result + Path[Length(Path)];
 end;
 
 procedure UpdateTarget(Sender: TObject);
@@ -279,7 +295,7 @@ begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
       if Preview.Mode = StandardMode then Location := SharedPluginRoot
       else Location := ModuleDir(Preview);
-      LocationLabel.Caption := 'Plugin location:' + #13#10 + DisplayPath(Location);
+      LocationLabel.Caption := 'Plugin location:' + #13#10 + DisplayPath(LocationLabel, Location);
       LocationLabel.AdjustHeight;
     end;
   finally
