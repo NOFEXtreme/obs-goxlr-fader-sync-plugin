@@ -16,14 +16,18 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
-  version:
-    name: Resolve build version
+  windows:
+    name: Windows packages
     if: "!github.event.deleted"
-    runs-on: ubuntu-24.04
+    runs-on: windows-latest
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      artifact-id: ${{ steps.packages.outputs.artifact-id }}
+    env:
+      PLUGIN_OUTPUT: FaderSyncPlugin/bin/Release/net10.0/win-x64
     steps:
-      - id: version
+      - &build-version
+        name: Set version from Git
+        id: version
         shell: bash
         run: |
           version=0.0.0-dev
@@ -35,18 +39,8 @@ jobs:
             fi
             version=${GITHUB_REF_NAME#v}
           fi
+          printf 'FADERSYNC_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-
-  windows:
-    name: Build and test Windows packages
-    needs: version
-    runs-on: windows-latest
-    outputs:
-      artifact-id: ${{ steps.packages.outputs.artifact-id }}
-    env:
-      FADERSYNC_VERSION: ${{ needs.version.outputs.version }}
-      PLUGIN_OUTPUT: FaderSyncPlugin/bin/Release/net10.0/win-x64
-    steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -87,15 +81,16 @@ jobs:
           if-no-files-found: error
 
   linux:
-    name: Build Linux packages on Ubuntu 22.04
-    needs: version
+    name: Linux packages
+    if: "!github.event.deleted"
     runs-on: ubuntu-22.04
     outputs:
       artifact-id: ${{ steps.packages.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
     env:
-      FADERSYNC_VERSION: ${{ needs.version.outputs.version }}
       PLUGIN_OUTPUT: FaderSyncPlugin/bin/Release/net10.0/linux-x64
     steps:
+      - *build-version
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -141,8 +136,8 @@ jobs:
           if-no-files-found: error
 
   linux-obs:
-    name: Load the Linux module in OBS ${{ matrix.obs }}
-    needs: [version, linux]
+    name: Linux OBS ${{ matrix.obs }}
+    needs: linux
     runs-on: ubuntu-${{ matrix.ubuntu }}
     strategy:
       fail-fast: false
@@ -155,7 +150,7 @@ jobs:
             ubuntu: '26.04'
             sha256: f5844914eadd560314f3a9db020afa7a8afbefb67a26c488f2956dc339704918
     env:
-      FADERSYNC_VERSION: ${{ needs.version.outputs.version }}
+      FADERSYNC_VERSION: ${{ needs.linux.outputs.version }}
       OBS_VERSION: ${{ matrix.obs }}
       OBS_UBUNTU: ${{ matrix.ubuntu }}
       OBS_PACKAGE_HASH: ${{ matrix.sha256 }}
@@ -180,8 +175,8 @@ jobs:
           xvfb-run -a python3 "$GITHUB_WORKSPACE/scripts/test-obs-linux.py" "$OBS_VERSION" "$GITHUB_WORKSPACE/artifacts"
 
   codeql:
-    name: Check ${{ matrix.language }} with CodeQL
-    needs: version
+    name: CodeQL (${{ matrix.language }})
+    if: "!github.event.deleted"
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -234,9 +229,9 @@ jobs:
           fi
 
   release:
-    name: Publish verified release
+    name: Verify and publish
     if: github.ref_type == 'tag'
-    needs: [version, windows, linux, linux-obs, codeql]
+    needs: [windows, linux, linux-obs, codeql]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
