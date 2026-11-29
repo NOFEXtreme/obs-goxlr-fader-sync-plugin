@@ -32,11 +32,11 @@ Existing filters keep their settings. On upgrade, Setup saves recognized previou
 <details>
 <summary>Install from a Windows ZIP</summary>
 
-| OBS installation | Package | Extract to |
-| --- | --- | --- |
-| OBS 33 Standard or Steam | `FaderSyncPlugin-win-x64.zip` | `%ProgramData%\obs-studio\plugins` |
-| OBS 32 Standard or Steam | `FaderSyncPlugin-win-x64-obs32.zip` | `%ProgramData%\obs-studio\plugins` |
-| OBS 32 Portable | `FaderSyncPlugin-win-x64-portable.zip` | The Portable OBS folder |
+| OBS installation | Extract |
+| --- | --- |
+| OBS 33 Standard or Steam | `FaderSyncPlugin-win-x64.zip` into `%ProgramData%\obs-studio\plugins` |
+| OBS 32 Standard or Steam | `FaderSyncPlugin-win-x64-obs32.zip` into `%ProgramData%\obs-studio\plugins` |
+| OBS 32 Portable | `FaderSyncPlugin-win-x64-portable.zip` into the Portable OBS folder |
 
 Use Setup for OBS 33 Portable. For a manual update, remove the previous plugin files if they are in a different location. Keep one copy per OBS instance.
 
@@ -44,10 +44,12 @@ Use Setup for OBS 33 Portable. For a manual update, remove the previous plugin f
 
 ### Linux
 
-| OBS version | Package | Extract to |
-| --- | --- | --- |
-| OBS 33 | `FaderSyncPlugin-linux-x64.zip` | `${XDG_DATA_HOME:-$HOME/.local/share}/obs-studio/plugins` |
-| OBS 32 | `FaderSyncPlugin-linux-x64-obs32.zip` | `${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins` |
+| OBS version | Extract |
+| --- | --- |
+| OBS 33 | `FaderSyncPlugin-linux-x64.zip` into `$XDG_DATA_HOME/obs-studio/plugins` |
+| OBS 32 | `FaderSyncPlugin-linux-x64-obs32.zip` into `$XDG_CONFIG_HOME/obs-studio/plugins` |
+
+`XDG_DATA_HOME` defaults to `~/.local/share` and `XDG_CONFIG_HOME` to `~/.config`.
 
 OBS 33 prefers the copy under `XDG_DATA_HOME`. If you only have the legacy copy under `XDG_CONFIG_HOME`, update it with the OBS 32 ZIP. When switching to the modern layout, remove the legacy `bin/64bit/FaderSyncPlugin.so` and `LICENSE` from the Fader Sync plugin folder. Update copies installed through a system package or custom plugin path through the same route.
 
