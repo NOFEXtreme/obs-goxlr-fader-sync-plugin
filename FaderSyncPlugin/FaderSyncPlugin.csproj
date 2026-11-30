@@ -3,7 +3,7 @@
     <PropertyGroup>
         <Version>0.0.0-dev</Version>
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-        <Copyright>© Malte Linke</Copyright>
+        <Copyright>Modifications © 2026 NOFEXtreme. © 2025 Malte Linke.</Copyright>
         <Company>NOFEXtreme</Company>
         <Product>GoXLR Fader Sync</Product>
     </PropertyGroup>
@@ -28,42 +28,46 @@
         <ItemGroup>
             <NoticePack Include="@(ResolvedTargetILCompilerPack)"
                         Condition="'%(ResolvedTargetILCompilerPack.NuGetPackageId)' == 'Microsoft.NETCore.App.Runtime.NativeAOT.$(RuntimeIdentifier)'" />
-            <NoticeLibrary Include="@(RuntimeCopyLocalItems)"
-                           Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'NetObsBindings' Or
-                                      '%(RuntimeCopyLocalItems.NuGetPackageId)' == 'JsonPatch.Net' Or
-                                      '%(RuntimeCopyLocalItems.NuGetPackageId)' == 'JsonPointer.Net' Or
-                                      '%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Json.More.Net'">
+            <BindingsNotice Include="@(RuntimeCopyLocalItems)"
+                            Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'NetObsBindings'">
+                <LicenseFile>%(RuntimeCopyLocalItems.RootDir)%(RuntimeCopyLocalItems.Directory)../../LICENSE.md</LicenseFile>
+            </BindingsNotice>
+            <JsonNotice Include="@(RuntimeCopyLocalItems)"
+                        Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'JsonPatch.Net' Or
+                                   '%(RuntimeCopyLocalItems.NuGetPackageId)' == 'JsonPointer.Net' Or
+                                   '%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Json.More.Net'">
                 <LicenseFile>%(RuntimeCopyLocalItems.RootDir)%(RuntimeCopyLocalItems.Directory)../../LICENSE</LicenseFile>
-            </NoticeLibrary>
-            <NoticeLibrary Update="@(NoticeLibrary)" Condition="'%(NoticeLibrary.NuGetPackageId)' == 'NetObsBindings'">
-                <LicenseFile>%(NoticeLibrary.LicenseFile).md</LicenseFile>
-                <Source>https://github.com/kostya9/NetObsBindings/tree/469c168271cbac529693d296d3087703d1e8b148</Source>
-            </NoticeLibrary>
-            <NoticeLibrary Update="@(NoticeLibrary)" Condition="'%(NoticeLibrary.Source)' == ''">
-                <Source>https://github.com/gregsdennis/json-everything/tree/4ba3fd5355fb14449b796b36ba8cd1dd1a507361</Source>
-            </NoticeLibrary>
-            <NoticeLibrary Update="@(NoticeLibrary)">
-                <LicenseText>$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(NoticeLibrary.LicenseFile)'))))</LicenseText>
-            </NoticeLibrary>
+            </JsonNotice>
         </ItemGroup>
-        <Error Condition="'@(NoticePack->Count())' != '1' Or '@(NoticeLibrary->Count())' != '4'"
+        <Error Condition="'@(NoticePack->Count())' != '1' Or '@(BindingsNotice->Count())' != '1' Or '@(JsonNotice->Count())' != '3'"
                Text="The required NativeAOT and plugin license inputs were not resolved." />
+        <GetFileHash Files="@(JsonNotice->'%(LicenseFile)')">
+            <Output TaskParameter="Items" ItemName="JsonLicenses" />
+        </GetFileHash>
+        <Error Condition="'@(JsonLicenses->Metadata('FileHash')->Distinct()->Count())' != '1'"
+               Text="The JSON Everything packages no longer use identical license files." />
         <PropertyGroup>
             <NoticePackDirectory>@(NoticePack->'%(PackageDirectory)')</NoticePackDirectory>
             <NoticePackVersion>@(NoticePack->'%(NuGetPackageVersion)')</NoticePackVersion>
-            <OriginalLicense>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../LICENSE'))</OriginalLicense>
+            <BindingsVersion>@(BindingsNotice->'%(NuGetPackageVersion)')</BindingsVersion>
+            <BindingsLicenseFile>@(BindingsNotice->'%(LicenseFile)')</BindingsLicenseFile>
+            <JsonLicenseFile>@(JsonNotice->WithMetadataValue('NuGetPackageId', 'JsonPatch.Net')->Metadata('LicenseFile'))</JsonLicenseFile>
+            <JsonComponents>@(JsonNotice->'%(NuGetPackageId) %(NuGetPackageVersion)', ', ')</JsonComponents>
+            <ProjectLicense>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../LICENSE'))</ProjectLicense>
+            <BindingsLicense>$([System.IO.File]::ReadAllText('$(BindingsLicenseFile)'))</BindingsLicense>
+            <JsonLicense>$([System.IO.File]::ReadAllText('$(JsonLicenseFile)'))</JsonLicense>
             <RuntimeLicense>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/LICENSE.TXT'))</RuntimeLicense>
             <RuntimeNotices>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/THIRD-PARTY-NOTICES.TXT'))</RuntimeNotices>
             <ProjectSource>https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin</ProjectSource>
             <ProjectSource Condition="'$(SourceRevisionId)' != ''">$(ProjectSource)/tree/$(SourceRevisionId)</ProjectSource>
+            <LicenseHeader>$(ProjectLicense)&#xA;&#xA;Third-party licenses&#xA;&#xA;Plugin source and build scripts: $(ProjectSource)&#xA;This module loads into OBS Studio, which is distributed separately under GPL-2.0-or-later.&#xA;OBS Studio source and license: https://github.com/obsproject/obs-studio</LicenseHeader>
+            <BindingsSection>NetObsBindings&#xA;Version: $(BindingsVersion)&#xA;License: MIT&#xA;Source: https://github.com/kostya9/NetObsBindings/tree/469c168271cbac529693d296d3087703d1e8b148&#xA;&#xA;$(BindingsLicense)</BindingsSection>
+            <JsonSection>JSON Everything&#xA;Components: $(JsonComponents)&#xA;License: MIT&#xA;Source: https://github.com/gregsdennis/json-everything/tree/4ba3fd5355fb14449b796b36ba8cd1dd1a507361&#xA;&#xA;$(JsonLicense)</JsonSection>
+            <RuntimeSection>.NET NativeAOT&#xA;Version: $(NoticePackVersion)&#xA;License: MIT&#xA;Source: https://github.com/dotnet/runtime/tree/v$(NoticePackVersion)&#xA;&#xA;$(RuntimeLicense)&#xA;&#xA;$(RuntimeNotices)</RuntimeSection>
         </PropertyGroup>
         <Message Importance="high" Text="Using NativeAOT runtime pack $(RuntimeIdentifier) $(NoticePackVersion) for distribution notices." />
         <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="true"
-                          Lines="$([MSBuild]::Escape('$(OriginalLicense)&#xA;&#xA;Third-party notices for GoXLR Fader Sync Plugin&#xA;&#xA;Plugin source and build scripts: $(ProjectSource)&#xA;This module loads into OBS Studio, which is distributed separately under GPL-2.0-or-later.&#xA;OBS Studio source and license: https://github.com/obsproject/obs-studio&#xA;'))" />
-        <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="false"
-                          Lines="@(NoticeLibrary->'%(NuGetPackageId) %(NuGetPackageVersion)', ', ');Source: %(NoticeLibrary.Source);%(NoticeLibrary.LicenseText)" />
-        <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="false"
-                          Lines="$([MSBuild]::Escape('&#xA;.NET NativeAOT runtime $(NoticePackVersion)&#xA;Source: https://github.com/dotnet/runtime/tree/v$(NoticePackVersion)&#xA;$(RuntimeLicense)&#xA;$(RuntimeNotices)'))" />
+                          Lines="$([MSBuild]::Escape('$(LicenseHeader)&#xA;&#xA;$(BindingsSection)&#xA;&#xA;$(JsonSection)&#xA;&#xA;$(RuntimeSection)'))" />
     </Target>
 
     <Target Name="Package" AfterTargets="Publish" DependsOnTargets="GeneratePackageLicense"

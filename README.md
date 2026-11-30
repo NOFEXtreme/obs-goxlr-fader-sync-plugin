@@ -24,7 +24,9 @@ The curve matches the measured GoXLR Full levels within 0.003 dB on firmware `1.
 
 Close OBS Studio and download the installer or ZIP for your setup. [Releases](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases)
 
-If you update the original 1.4.0 plugin with a ZIP, remove its old `bin/64bit/UtilityClient.pdb` and its `data` folder if empty.
+If you already use the original GoXLR Fader Sync plugin, you can install this version over it without uninstalling it first. Your existing filters and settings will be preserved.
+
+If you install from a ZIP, replace the existing plugin files using the appropriate layout for your OBS version. When replacing the original 1.4.0 package, remove its old `bin/64bit/UtilityClient.pdb` and its `data` folder if empty.
 
 ### Windows
 
@@ -91,4 +93,8 @@ Report issues in the [issue tracker](https://github.com/NOFEXtreme/obs-goxlr-fad
 
 ## Credits
 
-Maintained by NOFEXtreme. Malte Linke (Parzival) wrote the [original plugin](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) under the [MIT License](LICENSE), building on Craig McLure’s (FrostyCoolSlug) [GoXLR OBS Fader Sync](https://github.com/FrostyCoolSlug/goxlr-obs-fader-sync). This plugin uses [NetObsBindings](https://github.com/kostya9/NetObsBindings).
+Substantially reworked and maintained by NOFEXtreme.
+
+Based on [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) by [Malte Linke](https://github.com/parzival-space), a port of the original [GoXLR OBS Fader Sync](https://github.com/FrostyCoolSlug/goxlr-obs-fader-sync) by [Craig McLure](https://github.com/FrostyCoolSlug).
+
+This plugin uses [NetObsBindings](https://github.com/kostya9/NetObsBindings) and is available under the [MIT License](LICENSE).

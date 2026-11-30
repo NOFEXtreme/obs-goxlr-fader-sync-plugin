@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     
     <PropertyGroup>
-        <Copyright>© Malte Linke</Copyright>
+        <Copyright>Modifications © 2026 NOFEXtreme. © 2025 Malte Linke.</Copyright>
     </PropertyGroup>
 
     <PropertyGroup>

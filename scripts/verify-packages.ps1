@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $licensePrefix = (Get-Content -Raw -LiteralPath (Join-Path $root 'LICENSE')).Replace("`r`n", "`n") +
-    "`n`nThird-party notices for GoXLR Fader Sync Plugin`n"
+    "`n`nThird-party licenses`n"
 $files = [ordered]@{}
 
 function Get-EntryHash($Entry) {
@@ -35,7 +35,7 @@ function Test-Package($Directory, $Name, $Module, $License, $ExpectedHash, $Expe
         try {
             $text = $reader.ReadToEnd().Replace("`r`n", "`n")
             if (-not $text.StartsWith($licensePrefix, [StringComparison]::Ordinal) -or
-                $text -notmatch '(?m)^\.NET NativeAOT runtime \d+\.\d+\.\d+') { throw "Incorrect license in $Name." }
+                $text -notmatch '(?m)^\.NET NativeAOT\nVersion: \d+\.\d+\.\d+$') { throw "Incorrect license in $Name." }
         }
         finally { $reader.Dispose() }
         $licenseHash = Get-EntryHash $licenseEntry

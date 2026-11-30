@@ -21,8 +21,11 @@ is_plugin_binary() {
 }
 
 is_plugin_license() {
-    [[ -f $1 && ! -L $1 ]] &&
-        { cmp -s -- "$root/LICENSE" "$1" || grep -qxF -- 'Third-party notices for GoXLR Fader Sync Plugin' "$1"; }
+    local project_license
+    [[ -f $1 && ! -L $1 ]] || return 1
+    project_license=$(sed -e 's/\r$//' -e '/^Third-party licenses$/,$d' -- "$1")
+    [[ $project_license == "$(< "$root/LICENSE")" ||
+        $(printf '%s' "$project_license" | sha256sum) == 'ffc781b4574754c31213a8530527fa4cf16cc134fc2264066def59f90b57baa0  -' ]]
 }
 
 remove_legacy_files() {
