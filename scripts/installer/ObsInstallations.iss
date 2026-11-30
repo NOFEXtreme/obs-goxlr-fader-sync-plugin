@@ -188,11 +188,17 @@ begin
   Result := ExpandConstant('{commonappdata}\obs-studio\plugins\') + ModuleName;
 end;
 
-function PluginRoot(const Install: TObsInstall): string;
+function ModernPluginRoot(const Install: TObsInstall): string;
 begin
   if Install.Mode = StandardMode then Result := SharedPluginRoot
-  else if Install.Major < 33 then Result := Install.Root + '\data\obs-plugins\' + ModuleName
   else Result := Install.Root + '\plugins\' + ModuleName;
+end;
+
+function PluginRoot(const Install: TObsInstall): string;
+begin
+  if (Install.Mode = PortableMode) and (Install.Major < 33) then
+    Result := Install.Root + '\data\obs-plugins\' + ModuleName
+  else Result := ModernPluginRoot(Install);
 end;
 
 function ModuleDir(const Install: TObsInstall): string;
@@ -217,16 +223,88 @@ begin
   ReadObsInstall(Root, Mode, Result);
 end;
 
-function TargetError(const Install: TObsInstall): string;
+function InstallationKey(const Install: TObsInstall): string;
 begin
+  if Install.Mode = PortableMode then
+    Result := 'portable-' + GetSHA256OfUnicodeString(Lowercase(Install.Root))
+  else Result := 'standard';
+end;
+
+function InstallationType(Mode: Integer): string;
+begin
+  if Mode = PortableMode then Result := 'Portable'
+  else Result := 'Standard';
+end;
+
+function TargetError(const Install: TObsInstall; var Action: string): string;
+var
+  Existing: TObsInstall;
+  Keys: TArrayOfString;
+  Directory, Key: string;
+  I: Integer;
+begin
+  Action := '';
   Result := '';
   if Install.Root = '' then Result := 'Select an x64 OBS Studio folder containing bin\64bit\obs64.exe.'
   else if Install.Major < MinimumObsMajor then
     Result := Format('{#PluginName} needs OBS Studio %d or later.', [MinimumObsMajor])
   else if Install.Mode = UnknownMode then Result := 'Choose an installation type. For silent setup use /MODE.'
-  else if (Install.Mode = StandardMode) and HasPortableMarker(Install.Root) then
-    Result := 'This folder has an OBS portable-mode marker. Select Portable to install for that instance.';
+  else if (Install.Mode = StandardMode) and HasPortableMarker(Install.Root) then begin
+    Result := 'This OBS folder is configured for Portable mode.';
+    Action := 'Choose a different OBS folder.';
+  end;
+  if Result <> '' then Exit;
+
+  Directory := PluginRoot(Install);
+  Key := InstallationKey(Install);
+  if RegGetSubkeyNames(HKLM64, InstallsKey, Keys) then
+    for I := 0 to GetArrayLength(Keys) - 1 do begin
+      if (CompareText(Key, Keys[I]) = 0) or not ReadPluginRegistration(InstallsKey + '\' + Keys[I], Existing) then
+        Continue;
+      if PathSame(Existing.Root, Install.Root) then
+        Result := 'This OBS folder already uses a ' + InstallationType(Existing.Mode) + ' installation.'
+      else if PathSame(PluginRoot(Existing), Directory) then
+        Result := 'Another GoXLR Fader Sync installation uses this plugin location.';
+      if Result <> '' then begin
+        Action := 'Choose a different OBS folder or remove the conflicting Fader Sync copy in Installed apps.';
+        Exit;
+      end;
+    end;
+
+  if Install.Mode <> StandardMode then Exit;
+  for I := 0 to GetArrayLength(Installs) - 1 do begin
+    if (Installs[I].Mode <> StandardMode) or PathSame(Installs[I].Root, Install.Root) or
+      not ReadObsInstall(Installs[I].Root, StandardMode, Existing) or
+      (Existing.Mode <> StandardMode) or (Existing.Major < MinimumObsMajor) then Continue;
+    if (Existing.Major < 33) <> (Install.Major < 33) then begin
+      Result := 'OBS ' + Existing.Version + ' uses a different layout in the shared Standard plugin directory.';
+      Action := 'Use a separate Portable OBS folder or resolve the conflicting Standard installations.';
+      Exit;
+    end;
+    if (Install.Major < 33) and FileExists(Existing.Root + '\obs-plugins\64bit\' + ModuleFile) then begin
+      Result := 'Another Standard OBS folder contains its own ' + ModuleFile + '.';
+      Action := 'Choose that OBS folder or resolve the duplicate before continuing.';
+      Exit;
+    end;
+  end;
 end;
+
+function SelectionError(const Install: TObsInstall): string;
+var
+  Alternative: TObsInstall;
+  Action, Unused: string;
+begin
+  Result := TargetError(Install, Action);
+  if Action = '' then Exit;
+  Alternative := Install;
+  if Install.Mode = StandardMode then Alternative.Mode := PortableMode
+  else Alternative.Mode := StandardMode;
+  if TargetError(Alternative, Unused) = '' then
+    Action := 'Select ' + InstallationType(Alternative.Mode) + ' to continue.';
+  Result := Result + ' ' + Action;
+end;
+
+function HasInstalledPlugin(const Install: TObsInstall): Boolean; forward;
 
 procedure UpdateTarget(Sender: TObject);
 var
@@ -256,19 +334,23 @@ begin
       Modes.ItemIndex := Preview.Mode - 1;
     PreviewRoot := Preview.Root;
     Preview.Mode := Modes.ItemIndex + 1;
-    Error := TargetError(Preview);
+    Error := SelectionError(Preview);
+    if WizardForm.CurPageID = TargetPage.ID then WizardForm.NextButton.Enabled := Error = '';
     if Preview.Root = '' then StatusLabel.Caption := Error
     else begin
       StatusLabel.Caption := 'Detected OBS Studio version: ' + Preview.Version + ' (x64)';
-      if Error <> '' then StatusLabel.Caption := StatusLabel.Caption + #13#10 + Error;
+      if Error <> '' then
+        StatusLabel.Caption := StatusLabel.Caption + #13#10#13#10 + Error
+      else if HasInstalledPlugin(Preview) then
+        StatusLabel.Caption := StatusLabel.Caption + #13#10#13#10 + 'Setup will update the existing plugin installation.';
     end;
     StatusLabel.AdjustHeight;
     LocationLabel.Visible := Error = '';
     if LocationLabel.Visible then begin
       LocationLabel.Top := StatusLabel.Top + StatusLabel.Height + ScaleY(8);
-      if Preview.Mode = StandardMode then Location := SharedPluginRoot
-      else Location := ModuleDir(Preview);
-      LocationLabel.Caption := 'Plugin location:' + #13#10 + Location;
+      if (Preview.Mode = PortableMode) and (Preview.Major < 33) then Location := ModuleDir(Preview)
+      else Location := PluginRoot(Preview);
+      LocationLabel.Caption := 'Plugin location: ' + Location;
       LocationLabel.AdjustHeight;
     end;
   finally
@@ -319,8 +401,8 @@ begin
   Modes := TNewComboBox.Create(WizardForm);
   Modes.Parent := TargetPage.Surface;
   Modes.Style := csDropDownList;
-  Modes.Items.Add('Standard');
-  Modes.Items.Add('Portable');
+  Modes.Items.Add(InstallationType(StandardMode));
+  Modes.Items.Add(InstallationType(PortableMode));
   Modes.Top := Top;
   Modes.Left := ModeLabel.Width + ScaleX(8);
   Modes.Width := ScaleX(100);
@@ -349,9 +431,7 @@ end;
 
 function InstallKey(Param: string): string;
 begin
-  if Target.Mode = PortableMode then
-    Result := 'portable-' + GetSHA256OfUnicodeString(Lowercase(Target.Root))
-  else Result := 'standard';
+  Result := InstallationKey(Target);
 end;
 
 function InstallRegistryKey(Param: string): string;
@@ -373,9 +453,13 @@ begin
   if PageID <> TargetPage.ID then Exit;
   Target := RecommendedTarget;
   Target.Mode := Modes.ItemIndex + 1;
-  Error := TargetError(Target);
+  Error := SelectionError(Target);
   if Error <> '' then begin
-    SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
+    if WizardSilent then begin
+      Log(Error);
+      SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
+    end
+    else UpdateTarget(TargetPage.Edits[0]);
     Result := False;
   end
   else WizardForm.DirEdit.Text := PluginRoot(Target);

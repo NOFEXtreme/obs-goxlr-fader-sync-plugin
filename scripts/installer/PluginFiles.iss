@@ -179,6 +179,16 @@ begin
     (Pos('M'#0'a'#0'l'#0't'#0'e'#0' '#0'L'#0'i'#0'n'#0'k'#0'e'#0, Image) > 0);
 end;
 
+function HasInstalledPlugin(const Install: TObsInstall): Boolean;
+var
+  Modern: string;
+begin
+  Modern := ModernPluginRoot(Install);
+  Result := IsPluginDll(Modern + '\' + ModuleFile) or
+    IsPluginDll(Install.Root + '\obs-plugins\64bit\' + ModuleFile) or
+    ((Install.Mode = StandardMode) and IsPluginDll(Modern + '\bin\64bit\' + ModuleFile));
+end;
+
 procedure CheckPluginOwner(Path: string);
 var
   Owned: Boolean;
@@ -218,8 +228,7 @@ begin
   SetArrayLength(Files, 0);
   LegacyBin := Target.Root + '\obs-plugins\64bit';
   LegacyData := Target.Root + '\data\obs-plugins\' + ModuleName;
-  if Target.Mode = PortableMode then Modern := Target.Root + '\plugins\' + ModuleName
-  else Modern := SharedPluginRoot;
+  Modern := ModernPluginRoot(Target);
 
   AddFile(ModuleDir(Target) + '\' + ModuleFile, 'previous.dll', '{#GetSHA256OfFile(PluginBinary)}');
   AddFile(PluginRoot(Target) + '\LICENSE', 'previous-LICENSE', LicenseHash);
@@ -249,47 +258,26 @@ begin
     RaiseException('A plugin copy exists in an OBS custom plugin path. Resolve the duplicate before installing: ' + FileName);
 end;
 
-procedure CheckOtherInstallations;
+procedure RequireCurrentTarget;
 var
-  Keys: TArrayOfString;
-  Key, Directory: string;
-  Existing: TObsInstall;
-  I: Integer;
+  Current: TObsInstall;
+  Error: string;
 begin
-  Key := InstallKey('');
-  Directory := PluginRoot(Target);
-  if RegGetSubkeyNames(HKLM64, InstallsKey, Keys) then
-    for I := 0 to GetArrayLength(Keys) - 1 do
-      if (CompareText(Key, Keys[I]) <> 0) and
-        ReadPluginRegistration(InstallsKey + '\' + Keys[I], Existing) and
-        (PathSame(Existing.Root, Target.Root) or PathSame(PluginRoot(Existing), Directory)) then
-        RaiseException('Another Fader Sync installation already uses this OBS folder or plugin location. Uninstall it from Windows Installed apps before changing the installation type.');
-
-  if Target.Mode <> StandardMode then Exit;
-  for I := 0 to GetArrayLength(Installs) - 1 do begin
-    if (Installs[I].Mode <> StandardMode) or (Installs[I].Major < MinimumObsMajor) then Continue;
-    if (Installs[I].Major < 33) <> (Target.Major < 33) then
-      RaiseException('OBS ' + Installs[I].Version + ' at ' + Installs[I].Root +
-        ' needs a different layout in the shared ProgramData directory. Choose a Portable installation to keep them independent.');
-    if (Target.Major < 33) and not PathSame(Installs[I].Root, Target.Root) and
-      FileExists(Installs[I].Root + '\obs-plugins\64bit\' + ModuleFile) then
-      RaiseException('Another OBS installation has a separate copy of the plugin: ' + Installs[I].Root +
-        '. Resolve that duplicate or select that installation first.');
-  end;
+  if not ReadObsInstall(Target.Root, Target.Mode, Current) or
+    (Current.Major <> Target.Major) or (Current.Mode <> Target.Mode) then
+    RaiseException('The selected OBS Studio installation changed. Restart Setup and select it again.');
+  Error := SelectionError(Current);
+  if Error <> '' then RaiseException(Error);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): string;
 var
   I: Integer;
-  Current: TObsInstall;
 begin
   Result := '';
   try
     RequireClosedObs;
-    if not ReadObsInstall(Target.Root, Target.Mode, Current) or
-      (Current.Major <> Target.Major) or (Current.Mode <> Target.Mode) then
-      RaiseException('The selected OBS Studio installation changed. Restart Setup and select it again.');
-    CheckOtherInstallations;
+    RequireCurrentTarget;
     PlanFiles;
     if Target.Major >= 33 then begin
       CheckOverride(GetEnv('OBS_PLUGINS_PATH'), True);
@@ -469,6 +457,7 @@ begin
   ExtractTemporaryFile(ModuleFile);
   ExtractTemporaryFile('LICENSE');
   RequireClosedObs;
+  RequireCurrentTarget;
   CheckPath(Backup, True);
   EnsureDirectory(ExtractFileDir(Backup));
   if not CreateDir(Backup) then RaiseException('Could not create the rollback directory: ' + Backup);
@@ -544,7 +533,8 @@ end;
 
 procedure CurPageChanged(PageID: Integer);
 begin
-  if PageID = wpLicense then
+  if PageID = TargetPage.ID then UpdateTarget(TargetPage.Edits[0])
+  else if PageID = wpLicense then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
 
