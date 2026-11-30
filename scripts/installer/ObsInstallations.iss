@@ -17,10 +17,23 @@ var
   ModeArgument: Integer;
   Refreshing: Boolean;
 
+function GetLongPathName(Path, Buffer: string; Size: DWORD): DWORD;
+  external 'GetLongPathNameW@kernel32.dll stdcall setuponly';
+
 function NormalizeRoot(Path: string): string;
+var
+  Expanded: string;
+  Size: DWORD;
 begin
   StringChangeEx(Path, '/', '\', True);
   Result := RemoveBackslashUnlessRoot(ExpandFileName(Trim(Path)));
+  if Copy(Result, 2, 2) <> ':\' then Exit;
+  // The same OBS folder must keep its AppId when Windows supplies an 8.3 path.
+  Size := GetLongPathName(Result, '', 0);
+  if Size = 0 then Exit;
+  Expanded := StringOfChar(#0, Size);
+  Size := GetLongPathName(Result, Expanded, Size);
+  if (Size > 0) and (Size < Length(Expanded)) then Result := Copy(Expanded, 1, Size);
 end;
 
 function HasPortableMarker(Root: string): Boolean;
@@ -213,14 +226,11 @@ end;
 
 function RecommendedTarget: TObsInstall;
 var
-  I, Mode: Integer;
-  Root: string;
+  I: Integer;
 begin
-  Root := TargetPage.Values[0];
-  I := FindInstall(NormalizeRoot(Root));
-  Mode := UnknownMode;
-  if I >= 0 then Mode := Installs[I].Mode;
-  ReadObsInstall(Root, Mode, Result);
+  if not ReadObsInstall(TargetPage.Values[0], UnknownMode, Result) or (Result.Mode <> UnknownMode) then Exit;
+  I := FindInstall(Result.Root);
+  if I >= 0 then Result.Mode := Installs[I].Mode;
 end;
 
 function InstallationKey(const Install: TObsInstall): string;
@@ -333,6 +343,7 @@ begin
     else if (Sender = nil) or ((Sender <> Modes) and not PathSame(Preview.Root, PreviewRoot)) then
       Modes.ItemIndex := Preview.Mode - 1;
     PreviewRoot := Preview.Root;
+    if WizardSilent then Exit;
     Preview.Mode := Modes.ItemIndex + 1;
     Error := SelectionError(Preview);
     if WizardForm.CurPageID = TargetPage.ID then WizardForm.NextButton.Enabled := Error = '';
