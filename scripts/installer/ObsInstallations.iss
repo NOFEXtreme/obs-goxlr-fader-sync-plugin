@@ -146,19 +146,29 @@ begin
   end;
 end;
 
+function ReadPluginRegistration(Key: string; var Install: TObsInstall): Boolean;
+var
+  Mode, Major: Cardinal;
+begin
+  Result := RegQueryStringValue(HKLM64, Key, 'Root', Install.Root) and
+    RegQueryDWordValue(HKLM64, Key, 'Mode', Mode) and RegQueryDWordValue(HKLM64, Key, 'Major', Major);
+  if Result then begin
+    Install.Mode := Mode;
+    Install.Major := Major;
+  end;
+end;
+
 procedure DetectInstallations;
 var
   Keys: TArrayOfString;
   I: Integer;
-  Mode: Cardinal;
-  Root, Key: string;
+  Registered: TObsInstall;
+  Root: string;
 begin
   if RegGetSubkeyNames(HKLM64, InstallsKey, Keys) then
-    for I := 0 to GetArrayLength(Keys) - 1 do begin
-      Key := InstallsKey + '\' + Keys[I];
-      if RegQueryStringValue(HKLM64, Key, 'Root', Root) and
-        RegQueryDWordValue(HKLM64, Key, 'Mode', Mode) then AddInstall(Root, Mode);
-    end;
+    for I := 0 to GetArrayLength(Keys) - 1 do
+      if ReadPluginRegistration(InstallsKey + '\' + Keys[I], Registered) then
+        AddInstall(Registered.Root, Registered.Mode);
 
   AddRegistryPath(HKLM64, 'SOFTWARE\OBS Studio', '');
   AddRegistryPath(HKLM32, 'SOFTWARE\OBS Studio', '');
@@ -178,14 +188,19 @@ begin
   Result := ExpandConstant('{commonappdata}\obs-studio\plugins\') + ModuleName;
 end;
 
+function PluginRoot(const Install: TObsInstall): string;
+begin
+  if Install.Mode = StandardMode then Result := SharedPluginRoot
+  else if Install.Major < 33 then Result := Install.Root + '\data\obs-plugins\' + ModuleName
+  else Result := Install.Root + '\plugins\' + ModuleName;
+end;
+
 function ModuleDir(const Install: TObsInstall): string;
 begin
-  if Install.Mode = PortableMode then begin
-    if Install.Major < 33 then Result := Install.Root + '\obs-plugins\64bit'
-    else Result := Install.Root + '\plugins\' + ModuleName;
-  end
+  if (Install.Mode = PortableMode) and (Install.Major < 33) then
+    Result := Install.Root + '\obs-plugins\64bit'
   else begin
-    Result := SharedPluginRoot;
+    Result := PluginRoot(Install);
     if Install.Major < 33 then Result := Result + '\bin\64bit';
   end;
 end;
@@ -244,7 +259,7 @@ begin
     Error := TargetError(Preview);
     if Preview.Root = '' then StatusLabel.Caption := Error
     else begin
-      StatusLabel.Caption := 'Detected OBS Studio: ' + Preview.Version;
+      StatusLabel.Caption := 'Detected OBS Studio version: ' + Preview.Version + ' (x64)';
       if Error <> '' then StatusLabel.Caption := StatusLabel.Caption + #13#10 + Error;
     end;
     StatusLabel.AdjustHeight;
@@ -363,5 +378,5 @@ begin
     SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
     Result := False;
   end
-  else WizardForm.DirEdit.Text := ExpandConstant('{#UninstallRoot}') + '\' + InstallKey('');
+  else WizardForm.DirEdit.Text := PluginRoot(Target);
 end;

@@ -17,8 +17,7 @@
 #define PluginName "GoXLR Fader Sync"
 #define DllName "FaderSyncPlugin.dll"
 #define Url "https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin"
-#define OriginalLicensePath SourcePath + "..\..\LICENSE"
-#define UninstallRoot "{commonappdata}\obs-studio\FaderSyncPlugin-installs"
+#define ProjectLicensePath SourcePath + "..\..\LICENSE"
 #define RegistryRoot "SOFTWARE\FaderSyncPlugin"
 
 [Setup]
@@ -29,7 +28,7 @@ AppPublisher=NOFEXtreme
 AppPublisherURL={#Url}
 AppSupportURL={#Url}/issues
 AppUpdatesURL={#Url}/releases
-AppCopyright=Copyright (C) Malte Linke
+AppCopyright=Modifications copyright (c) 2026 NOFEXtreme. Copyright (c) 2025 Malte Linke.
 VersionInfoVersion={#FileVersion}
 VersionInfoProductVersion={#FileVersion}
 VersionInfoProductTextVersion={#Version}
@@ -42,7 +41,7 @@ WizardStyle=modern dynamic
 DisableStartupPrompt=yes
 SetupIconFile=FaderSyncPlugin.ico
 LicenseFile={#LicensePagePath}
-DefaultDirName={#UninstallRoot}
+DefaultDirName={commonappdata}\obs-studio\plugins\FaderSyncPlugin
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -73,11 +72,9 @@ Root: HKLM; Subkey: "{#RegistryRoot}\Installations"; ValueType: none; Flags: don
 Root: HKLM; Subkey: "{code:InstallRegistryKey}"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 
 [UninstallDelete]
-Type: dirifempty; Name: "{code:LicenseDir}\bin\64bit"; Check: IsLegacyStandard
-Type: dirifempty; Name: "{code:LicenseDir}\bin"; Check: IsLegacyStandard
-Type: dirifempty; Name: "{code:LicenseDir}"
+Type: dirifempty; Name: "{app}\bin\64bit"; Check: IsLegacyStandard
+Type: dirifempty; Name: "{app}\bin"; Check: IsLegacyStandard
 Type: dirifempty; Name: "{app}"
-Type: dirifempty; Name: "{#UninstallRoot}"
 
 [Messages]
 AboutSetupNote=This installer uses RemObjects Pascal Script (Carlo Kok and RemObjects Software). https://github.com/remobjects/pascalscript
@@ -90,7 +87,8 @@ const
   ModuleName = 'FaderSyncPlugin';
   ModuleFile = '{#DllName}';
   LicenseHash = '{#GetSHA256OfFile(LicensePath)}';
-  OriginalLicenseHash = '{#GetSHA256OfFile(OriginalLicensePath)}';
+  ProjectLicenseHash = '{#GetSHA256OfFile(ProjectLicensePath)}';
+  OriginalLicenseHash = 'ffc781b4574754c31213a8530527fa4cf16cc134fc2264066def59f90b57baa0';
   InstallsKey = '{#RegistryRoot}\Installations';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\';
   UnknownMode = 0;

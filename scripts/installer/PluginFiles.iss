@@ -21,7 +21,7 @@ type
 var
   Files: array of TPluginFile;
   CreatedDirs: TArrayOfString;
-  Backup: string;
+  Backup, PreviousUninstallDir: string;
   BackupCreated, Replacing, Installed: Boolean;
   PreviousUninstallFiles: TArrayOfString;
   UninstallGate: THandle;
@@ -124,13 +124,6 @@ begin
   Files[I].PayloadHash := PayloadHash;
 end;
 
-function LicenseDir(Param: string): string;
-begin
-  if Target.Mode = StandardMode then Result := SharedPluginRoot
-  else if Target.Major < 33 then Result := Target.Root + '\data\obs-plugins\' + ModuleName
-  else Result := ModuleDir(Target);
-end;
-
 function IsLegacyStandard: Boolean;
 begin
   Result := (Target.Mode = StandardMode) and (Target.Major < 33);
@@ -139,17 +132,17 @@ end;
 function IsPluginLicense(Path: string): Boolean;
 var
   Bytes: AnsiString;
-  Text: string;
+  Text, Hash: string;
   Notices: Integer;
 begin
-  { The original license identifies both legacy and bundled copies. }
   Result := False;
   if not LoadStringFromFile(Path, Bytes) then Exit;
   Text := Bytes;
   StringChangeEx(Text, #13#10, #10, True);
-  Notices := Pos(#10#10 + 'Third-party notices for GoXLR Fader Sync Plugin' + #10, Text);
+  Notices := Pos(#10#10 + 'Third-party licenses' + #10, Text);
   if Notices > 0 then Text := Copy(Text, 1, Notices - 1);
-  Result := CompareText(GetSHA256OfString(Text), OriginalLicenseHash) = 0;
+  Hash := GetSHA256OfString(Text);
+  Result := (CompareText(Hash, ProjectLicenseHash) = 0) or (CompareText(Hash, OriginalLicenseHash) = 0);
 end;
 
 function IsPluginDll(Path: string): Boolean;
@@ -210,7 +203,7 @@ begin
   else Modern := SharedPluginRoot;
 
   AddFile(ModuleDir(Target) + '\' + ModuleFile, 'previous.dll', '{#GetSHA256OfFile(PluginBinary)}');
-  AddFile(LicenseDir('') + '\LICENSE', 'previous-LICENSE', LicenseHash);
+  AddFile(PluginRoot(Target) + '\LICENSE', 'previous-LICENSE', LicenseHash);
   AddFile(Modern + '\' + ModuleFile, 'modern.dll', '');
   AddLegacyLicense(Modern + '\LICENSE', 'modern-LICENSE');
   if Target.Mode = StandardMode then begin
@@ -275,7 +268,8 @@ begin
     else if GetEnv('OBS_PLUGINS_DATA_PATH') <> '' then
       CheckOverride(GetEnv('OBS_PLUGINS_PATH'), False);
     CheckPath(ExpandConstant('{app}'), True);
-    Backup := ExpandConstant('{app}') + '.rollback';
+    // Registry exports must stay outside the selected Portable folder and Inno's disposable {tmp}.
+    Backup := ExpandConstant('{localappdata}\FaderSyncPlugin-rollback-') + InstallKey('');
     CheckPath(Backup, True);
     if DirExists(Backup) then
       RaiseException('Recovery files from an earlier setup are in ' + Backup + '. Review them before trying again.');
@@ -389,19 +383,25 @@ end;
 procedure SaveRegistration;
 var
   Path, Name, Key: string;
+  Previous: TObsInstall;
 begin
   Key := InstallRegistryKey('');
   if RegKeyExists(HKLM64, Key) then ExportRegistration(Key, Backup + '\target.reg');
   Key := InstalledAppsKey;
   if not RegKeyExists(HKLM64, Key) then Exit;
   ExportRegistration(Key, Backup + '\uninstall.reg');
-  if not RegQueryStringValue(HKLM64, Key, 'UninstallString', Path) then Exit;
+  if not ReadPluginRegistration(InstallRegistryKey(''), Previous) or
+    not RegQueryStringValue(HKLM64, Key, 'UninstallString', Path) then
+    RaiseException('Could not read the existing plugin installation record.');
   Path := RemoveQuotes(Path);
   Name := Lowercase(ExtractFileName(Path));
-  if not PathSame(ExtractFileDir(Path), ExpandConstant('{app}')) or (Length(Name) <> 12) or
+  if (Previous.Mode <> Target.Mode) or
+    ((Target.Mode = PortableMode) and not PathSame(Previous.Root, Target.Root)) or
+    not PathSame(ExtractFileDir(Path), PluginRoot(Previous)) or (Length(Name) <> 12) or
     (Copy(Name, 1, 5) <> 'unins') or (Copy(Name, 9, 4) <> '.exe') or
     (StrToIntDef(Copy(Name, 6, 3), -1) < 0) then
-    RaiseException('The existing uninstaller does not belong to this installation.');
+    RaiseException('Uninstall the existing copy from Windows Installed apps before continuing.');
+  PreviousUninstallDir := ExtractFileDir(Path);
   SaveUninstallFile(Path);
   SaveUninstallFile(ChangeFileExt(Path, '.dat'));
   SaveUninstallFile(ChangeFileExt(Path, '.msg'));
@@ -440,7 +440,6 @@ begin
   RequireClosedObs;
   CheckPath(Backup, True);
   EnsureDirectory(ExtractFileDir(Backup));
-  // Inno deletes {tmp} even if the rollback fails.
   if not CreateDir(Backup) then RaiseException('Could not create the rollback directory: ' + Backup);
   BackupCreated := True;
   SavePreviousFiles;
@@ -461,6 +460,14 @@ begin
     else Log('Removed old plugin file ' + Path);
   end;
 
+  if (PreviousUninstallDir <> '') and not PathSame(PreviousUninstallDir, ExpandConstant('{app}')) then
+    for I := 0 to GetArrayLength(PreviousUninstallFiles) - 1 do begin
+      Path := PreviousUninstallFiles[I];
+      CheckReplaceable(Path);
+      if (GetSHA256OfFile(Path) <> GetSHA256OfFile(Backup + '\' + ExtractFileName(Path))) or not DeleteFile(Path) then
+        RaiseException('Could not remove the previous uninstaller file: ' + Path);
+    end;
+
   if not RegWriteStringValue(HKLM64, Key, 'Root', Target.Root) or
     not RegWriteDWordValue(HKLM64, Key, 'Mode', Target.Mode) or
     not RegWriteDWordValue(HKLM64, Key, 'Major', Target.Major) then
@@ -477,7 +484,7 @@ var
   I: Integer;
   Dir: string;
 begin
-  RemoveEmptyDir(LicenseDir('') + '\data');
+  RemoveEmptyDir(PluginRoot(Target) + '\data');
   for I := 0 to GetArrayLength(Files) - 1 do begin
     if not Files[I].Changed or (Files[I].PayloadHash <> '') then Continue;
     Dir := ExtractFileDir(Files[I].Path);
@@ -486,11 +493,13 @@ begin
       RemoveEmptyDir(ExtractFileDir(Dir));
     end
     else if not PathSame(Dir, Target.Root + '\obs-plugins\64bit') and
-      not PathSame(Dir, LicenseDir('')) then begin
+      not PathSame(Dir, PluginRoot(Target)) then begin
       RemoveEmptyDir(Dir + '\data');
       RemoveEmptyDir(Dir);
     end;
   end;
+  if (PreviousUninstallDir <> '') and not PathSame(PreviousUninstallDir, ExpandConstant('{app}')) then
+    RemoveEmptyDir(PreviousUninstallDir);
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
@@ -603,8 +612,9 @@ end;
 
 function InitializeUninstall: Boolean;
 var
-  Key: string;
-  Mode, Major: Cardinal;
+  Keys: TArrayOfString;
+  I: Integer;
+  AppDir: string;
 begin
   Result := False;
   try
@@ -612,15 +622,15 @@ begin
     UninstallGate := CreateMutex(0, False, 'Global\FaderSyncPluginSetup');
     if UninstallGate = 0 then RaiseException('Could not lock the plugin installation.');
     if DLLGetLastError = 183 then RaiseException('Close the other plugin setup or uninstaller before continuing.');
-    CheckPath(ExpandConstant('{app}'), True);
-    Key := InstallsKey + '\' + ExtractFileName(ExpandConstant('{app}'));
-    if not RegQueryStringValue(HKLM64, Key, 'Root', Target.Root) or
-      not RegQueryDWordValue(HKLM64, Key, 'Mode', Mode) or
-      not RegQueryDWordValue(HKLM64, Key, 'Major', Major) then
-      RaiseException('The plugin installation record is missing.');
-    Target.Mode := Mode;
-    Target.Major := Major;
-    Result := True;
+    AppDir := ExpandConstant('{app}');
+    CheckPath(AppDir, True);
+    if RegGetSubkeyNames(HKLM64, InstallsKey, Keys) then
+      for I := 0 to GetArrayLength(Keys) - 1 do
+        if ReadPluginRegistration(InstallsKey + '\' + Keys[I], Target) and PathSame(PluginRoot(Target), AppDir) then begin
+          Result := True;
+          Exit;
+        end;
+    RaiseException('The plugin installation record is missing.');
   except
     if UninstallGate <> 0 then CloseHandle(UninstallGate);
     UninstallGate := 0;
@@ -665,7 +675,7 @@ begin
   // Reserve delete access to both files before either can become delete-pending.
   Binary := OpenPluginForRemoval(ModuleDir(Target) + '\' + ModuleFile);
   try
-    License := OpenPluginForRemoval(LicenseDir('') + '\LICENSE');
+    License := OpenPluginForRemoval(PluginRoot(Target) + '\LICENSE');
     try
       if not SetRemoval(License, 1) then
         RaiseException('Could not remove the plugin license. ' + SysErrorMessage(DLLGetLastError));
