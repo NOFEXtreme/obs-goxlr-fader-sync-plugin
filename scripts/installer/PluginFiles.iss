@@ -232,8 +232,20 @@ end;
 
 procedure CheckOtherInstallations;
 var
+  Keys: TArrayOfString;
+  Key, Directory: string;
+  Existing: TObsInstall;
   I: Integer;
 begin
+  Key := InstallKey('');
+  Directory := PluginRoot(Target);
+  if RegGetSubkeyNames(HKLM64, InstallsKey, Keys) then
+    for I := 0 to GetArrayLength(Keys) - 1 do
+      if (CompareText(Key, Keys[I]) <> 0) and
+        ReadPluginRegistration(InstallsKey + '\' + Keys[I], Existing) and
+        (PathSame(Existing.Root, Target.Root) or PathSame(PluginRoot(Existing), Directory)) then
+        RaiseException('Another Fader Sync installation already uses this OBS folder or plugin location. Uninstall it from Windows Installed apps before changing the installation type.');
+
   if Target.Mode <> StandardMode then Exit;
   for I := 0 to GetArrayLength(Installs) - 1 do begin
     if (Installs[I].Mode <> StandardMode) or (Installs[I].Major < MinimumObsMajor) then Continue;
