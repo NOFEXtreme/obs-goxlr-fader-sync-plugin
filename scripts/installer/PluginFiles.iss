@@ -270,6 +270,27 @@ begin
   if (GetAttributes(Path) and $410) = $10 then RemoveDir(Path);
 end;
 
+procedure RemoveInterruptedUninstallerCopies(Uninstaller: string);
+var
+  Found: TFindRec;
+  Dir, Path: string;
+  Expected, Bytes: AnsiString;
+begin
+  Dir := ExtractFileDir(Uninstaller);
+  if not FindFirst(Dir + '\is-*.tmp', Found) then Exit;
+  try
+    // A terminated Setup can leave the complete replacement uninstaller at its temporary name.
+    if not LoadStringFromFile(Uninstaller, Expected) then RaiseException('Could not read the installed uninstaller: ' + Uninstaller);
+    repeat
+      if ((Found.Attributes and $410) <> 0) or (Found.SizeHigh <> 0) or (Found.SizeLow <> Length(Expected)) then Continue;
+      Path := Dir + '\' + Found.Name;
+      if LoadStringFromFile(Path, Bytes) and (Bytes = Expected) then RemoveFile(Path);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 procedure RemoveOldUninstallers(Dir, CurrentLog: string);
 var
   Found: TFindRec;
@@ -319,7 +340,7 @@ procedure RemoveObsoleteFiles;
 var
   Paths: TArrayOfString;
   I: Integer;
-  ActiveModule, LegacyBin, CurrentLog: string;
+  ActiveModule, LegacyBin, Uninstaller, CurrentLog: string;
 begin
   ActiveModule := ModuleDir(Target) + '\' + ModuleFile;
   LegacyBin := Target.Root + '\obs-plugins\64bit';
@@ -331,7 +352,9 @@ begin
       CheckPluginFile(Paths[I]);
       RemoveFile(Paths[I]);
     end;
-  CurrentLog := ChangeFileExt(ExpandConstant('{uninstallexe}'), '.dat');
+  Uninstaller := ExpandConstant('{uninstallexe}');
+  RemoveInterruptedUninstallerCopies(Uninstaller);
+  CurrentLog := ChangeFileExt(Uninstaller, '.dat');
   CleanPluginDirectory(ModernPluginRoot(Target), CurrentLog);
   CleanPluginDirectory(Target.Root + '\data\obs-plugins\' + ModuleName, CurrentLog);
   if (Target.Mode = StandardMode) and (Target.Major >= 33) then begin
