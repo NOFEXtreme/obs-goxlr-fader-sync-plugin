@@ -48,6 +48,14 @@ remove_legacy_files() {
     rmdir -- "$directory/data" 2>/dev/null || true
 }
 
+install_file() {
+    local source=$1 destination=$2 mode=$3
+    staged_file=$(mktemp -- "${destination%/*}/.fadersync-XXXXXX")
+    install -m "$mode" -- "$source" "$staged_file"
+    mv -fT -- "$staged_file" "$destination"
+    staged_file=''
+}
+
 if [[ $# -eq 1 ]]; then
     if pgrep -x obs >/dev/null; then
         echo "Close OBS Studio before installing the plugin." >&2
@@ -73,6 +81,10 @@ if [[ $# -eq 1 ]]; then
         echo "Expected a plugin directory at $target_dir." >&2
         exit 1
     fi
+    if (( obs_major < 33 )) && [[ -L $target_dir/bin || -L $target_dir/bin/64bit ]]; then
+        echo "The plugin's bin/64bit path must not be redirected: $target_dir" >&2
+        exit 1
+    fi
     if [[ -e $module || -L $module ]] && ! is_plugin_binary "$module"; then
         echo "The file at $module does not belong to GoXLR Fader Sync." >&2
         exit 1
@@ -83,36 +95,18 @@ if [[ $# -eq 1 ]]; then
         exit 1
     fi
 
-    cleanup() {
-        trap '' HUP INT TERM
-        if [[ -d $stage/previous && -d $stage/new ]]; then
-            if [[ -e $target_dir || -L $target_dir ]] || ! mv -T -- "$stage/previous" "$target_dir"; then
-                echo "Could not restore the previous plugin directory. It is at $stage/previous." >&2
-                return 1
-            fi
-        fi
-        rm -rf -- "$stage"
-    }
-
-    install -d -- "${target_dir%/*}"
-    stage=''
-    trap '[[ -z $stage ]] || cleanup || exit 1' EXIT
+    staged_file=''
+    trap '[[ -z $staged_file ]] || rm -f -- "$staged_file"' EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    stage=$(mktemp -d "${target_dir%/*}/.fadersync-XXXXXX")
-    mkdir -- "$stage/new"
-    if [[ -d $target_dir ]]; then
-        cp -a -- "$target_dir/." "$stage/new/"
-        remove_legacy_files "$stage/new" no
-    fi
-    cp -a --remove-destination -- "$package/$layout/FaderSyncPlugin/." "$stage/new/"
-    if [[ -d $target_dir ]]; then
-        mv -T -- "$target_dir" "$stage/previous"
-    fi
-    mv -T -- "$stage/new" "$target_dir"
+    install -d -- "${module%/*}"
+    payload="$package/$layout/FaderSyncPlugin"
+    install_file "$payload/LICENSE" "$license" 644
+    install_file "$payload/${module#"$target_dir/"}" "$module" 755
 
     # Install the preferred copy before removing files from the legacy layout.
+    remove_legacy_files "$target_dir" no
     if (( obs_major >= 33 )) && [[ -d $legacy && ! -L $legacy && ! $legacy -ef $modern ]]; then
         remove_legacy_files "$legacy" yes
         rmdir -- "$legacy" 2>/dev/null || true
