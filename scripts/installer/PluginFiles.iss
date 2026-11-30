@@ -1,6 +1,7 @@
 const
   OriginalSymbolsName = 'UtilityClient.pdb';
   OriginalSymbolsHash = '860e04d432caee9729a1f47cc5ad2ee9b7d79c66f2121df22b6b21a4fcd015aa';
+  PluginSourceLine = 'Plugin source and build scripts: {#Url}';
 
 type
   TProcessEntry = record
@@ -130,19 +131,17 @@ begin
 end;
 
 function IsPluginLicense(Path: string): Boolean;
-const
-  SourceLine = 'Plugin source and build scripts: {#Url}';
-  CommitPrefix = SourceLine + '/tree/';
 var
   Lines: TArrayOfString;
   Bytes: AnsiString;
-  Text, Revision: string;
+  Text, CommitPrefix, Revision: string;
   I, J: Integer;
 begin
   Result := False;
   if not LoadStringsFromFile(Path, Lines) then Exit;
+  CommitPrefix := PluginSourceLine + '/tree/';
   for I := 0 to GetArrayLength(Lines) - 1 do begin
-    if Lines[I] = SourceLine then begin
+    if Lines[I] = PluginSourceLine then begin
       Result := True;
       Exit;
     end;
