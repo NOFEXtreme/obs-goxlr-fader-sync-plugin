@@ -91,13 +91,12 @@ try {
         $dll = Join-Path $target $(if ($legacy) { 'obs-plugins/64bit/FaderSyncPlugin.dll' } else { 'plugins/FaderSyncPlugin/FaderSyncPlugin.dll' })
         $root = Join-Path $target $(if ($legacy) { 'data/obs-plugins/FaderSyncPlugin' } else { 'plugins/FaderSyncPlugin' })
         $license = Join-Path $root 'LICENSE'
-        $rollback = Join-Path $env:LOCALAPPDATA "FaderSyncPlugin-rollback-$id"
-        if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $rollback) -or
+        if ((Test-Path -LiteralPath $root) -or
             @(Get-FixtureRegistration $root).Count -ne 0) {
             throw "Expected a new fixture directory: $root"
         }
         $case = [pscustomobject]@{
-            Version = $obsVersion; Key = $id; Root = $root; Dll = $dll; License = $license; Rollback = $rollback
+            Version = $obsVersion; Key = $id; Root = $root; Dll = $dll; License = $license
             Registration = $null; Keep = ''; Removed = $false
         }
         $installations += $case
@@ -115,8 +114,8 @@ try {
         if ((Get-FileHash -LiteralPath $dll).Hash -ne $pluginHash -or (Get-FileHash -LiteralPath $license).Hash -ne $licenseHash) {
             throw "Setup did not install the expected DLL and LICENSE for OBS $obsVersion."
         }
-        if ((Test-Path -LiteralPath (Join-Path $root 'data')) -or (Test-Path -LiteralPath $rollback)) {
-            throw "Setup left an unused data directory or temporary rollback files for OBS $obsVersion."
+        if (Test-Path -LiteralPath (Join-Path $root 'data')) {
+            throw "Setup left an unused data directory for OBS $obsVersion."
         }
         if ($obsVersion -eq '32.2.2') {
             $case.Keep = Join-Path $root 'keep.txt'
@@ -129,7 +128,7 @@ try {
         $uninstaller = $case.Registration.UninstallString.Trim('"')
         Invoke-Setup $uninstaller "uninstall-$($case.Version)"
         $case.Removed = $true
-        foreach ($path in @($case.Dll, $case.License, $case.Rollback, $uninstaller,
+        foreach ($path in @($case.Dll, $case.License, $uninstaller,
                 [IO.Path]::ChangeExtension($uninstaller, '.dat'), [IO.Path]::ChangeExtension($uninstaller, '.msg'),
                 $case.Registration.PSPath,
                 "$registryRoot\Installations\$($case.Key)")) {
@@ -163,7 +162,6 @@ finally {
                 $hive.DeleteSubKeyTree("SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$($item.PSChildName)", $false)
             }
             $hive.DeleteSubKeyTree("SOFTWARE\FaderSyncPlugin\Installations\$($case.Key)", $false)
-            if (Test-Path -LiteralPath $case.Rollback) { Remove-Item -LiteralPath $case.Rollback -Recurse -Force }
         }
     }
     finally { $hive.Dispose() }

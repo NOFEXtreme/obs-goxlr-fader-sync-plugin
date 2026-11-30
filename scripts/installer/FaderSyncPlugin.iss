@@ -62,8 +62,8 @@ SolidCompression=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
-Source: "{#PluginBinary}"; Flags: dontcopy
-Source: "{#LicensePath}"; Flags: dontcopy
+Source: "{#PluginBinary}"; DestDir: "{code:InstallModuleDir}"; DestName: "{#DllName}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#LicensePath}"; DestDir: "{app}"; DestName: "LICENSE"; Flags: ignoreversion uninsneveruninstall
 
 [Registry]
 Root: HKLM; Subkey: "{#RegistryRoot}"; ValueType: none; Flags: dontcreatekey uninsdeletekeyifempty
@@ -85,6 +85,7 @@ FinishedLabelNoIcons=GoXLR Fader Sync is installed. Open OBS Studio and add the 
 const
   ModuleName = 'FaderSyncPlugin';
   ModuleFile = '{#DllName}';
+  ModuleHash = '{#GetSHA256OfFile(PluginBinary)}';
   LicenseHash = '{#GetSHA256OfFile(LicensePath)}';
   OriginalLicenseHash = 'ffc781b4574754c31213a8530527fa4cf16cc134fc2264066def59f90b57baa0';
   InstallsKey = '{#RegistryRoot}\Installations';
