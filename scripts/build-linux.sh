@@ -21,11 +21,9 @@ is_plugin_binary() {
 }
 
 is_plugin_license() {
-    local project_license
     [[ -f $1 && ! -L $1 ]] || return 1
-    project_license=$(sed -e 's/\r$//' -e '/^Third-party licenses$/,$d' -- "$1")
-    [[ $project_license == "$(< "$root/LICENSE")" ||
-        $(printf '%s' "$project_license" | sha256sum) == 'ffc781b4574754c31213a8530527fa4cf16cc134fc2264066def59f90b57baa0  -' ]]
+    LC_ALL=C grep -aEqx -- $'(\xef\xbb\xbf)?Plugin source and build scripts: https://github\\.com/NOFEXtreme/obs-goxlr-fader-sync-plugin(/tree/[0-9A-Fa-f]{40})?\r?' "$1" ||
+        [[ $(sed 's/\r$//' -- "$1" | sha256sum) == 'ffc781b4574754c31213a8530527fa4cf16cc134fc2264066def59f90b57baa0  -' ]]
 }
 
 remove_legacy_files() {
@@ -41,7 +39,9 @@ remove_legacy_files() {
     if (( obs_major >= 33 )); then
         if is_plugin_binary "$binary"; then
             rm -- "$binary"
-            if [[ $retired == yes ]] && is_plugin_license "$directory/LICENSE"; then rm -- "$directory/LICENSE"; fi
+        fi
+        if [[ $retired == yes && ! -e $binary && ! -L $binary ]] && is_plugin_license "$directory/LICENSE"; then
+            rm -- "$directory/LICENSE"
         fi
         rmdir -- "$directory/bin/64bit" "$directory/bin" 2>/dev/null || true
     fi

@@ -53,21 +53,21 @@
             <BindingsLicenseFile>@(BindingsNotice->'%(LicenseFile)')</BindingsLicenseFile>
             <JsonLicenseFile>@(JsonNotice->WithMetadataValue('NuGetPackageId', 'JsonPatch.Net')->Metadata('LicenseFile'))</JsonLicenseFile>
             <JsonComponents>@(JsonNotice->'%(NuGetPackageId) %(NuGetPackageVersion)', ', ')</JsonComponents>
-            <ProjectLicense>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../LICENSE'))</ProjectLicense>
-            <BindingsLicense>$([System.IO.File]::ReadAllText('$(BindingsLicenseFile)'))</BindingsLicense>
-            <JsonLicense>$([System.IO.File]::ReadAllText('$(JsonLicenseFile)'))</JsonLicense>
-            <RuntimeLicense>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/LICENSE.TXT'))</RuntimeLicense>
-            <RuntimeNotices>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/THIRD-PARTY-NOTICES.TXT'))</RuntimeNotices>
+            <ProjectLicense>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../LICENSE').TrimEnd())</ProjectLicense>
+            <BindingsLicense>$([System.IO.File]::ReadAllText('$(BindingsLicenseFile)').TrimEnd())</BindingsLicense>
+            <JsonLicense>$([System.IO.File]::ReadAllText('$(JsonLicenseFile)').TrimEnd())</JsonLicense>
+            <RuntimeLicense>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/LICENSE.TXT').TrimEnd())</RuntimeLicense>
+            <RuntimeNotices>$([System.IO.File]::ReadAllText('$(NoticePackDirectory)/THIRD-PARTY-NOTICES.TXT').TrimEnd())</RuntimeNotices>
             <ProjectSource>https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin</ProjectSource>
             <ProjectSource Condition="'$(SourceRevisionId)' != ''">$(ProjectSource)/tree/$(SourceRevisionId)</ProjectSource>
-            <LicenseHeader>$(ProjectLicense)&#xA;&#xA;Third-party licenses&#xA;&#xA;Plugin source and build scripts: $(ProjectSource)&#xA;This module loads into OBS Studio, which is distributed separately under GPL-2.0-or-later.&#xA;OBS Studio source and license: https://github.com/obsproject/obs-studio</LicenseHeader>
+            <LicenseSources>Plugin source and build scripts: $(ProjectSource)&#xA;This module loads into OBS Studio, which is distributed separately under GPL-2.0-or-later.&#xA;OBS Studio source and license: https://github.com/obsproject/obs-studio</LicenseSources>
             <BindingsSection>NetObsBindings&#xA;Version: $(BindingsVersion)&#xA;License: MIT&#xA;Source: https://github.com/kostya9/NetObsBindings/tree/469c168271cbac529693d296d3087703d1e8b148&#xA;&#xA;$(BindingsLicense)</BindingsSection>
             <JsonSection>JSON Everything&#xA;Components: $(JsonComponents)&#xA;License: MIT&#xA;Source: https://github.com/gregsdennis/json-everything/tree/4ba3fd5355fb14449b796b36ba8cd1dd1a507361&#xA;&#xA;$(JsonLicense)</JsonSection>
             <RuntimeSection>.NET NativeAOT&#xA;Version: $(NoticePackVersion)&#xA;License: MIT&#xA;Source: https://github.com/dotnet/runtime/tree/v$(NoticePackVersion)&#xA;&#xA;$(RuntimeLicense)&#xA;&#xA;$(RuntimeNotices)</RuntimeSection>
         </PropertyGroup>
         <Message Importance="high" Text="Using NativeAOT runtime pack $(RuntimeIdentifier) $(NoticePackVersion) for distribution notices." />
         <WriteLinesToFile File="$(PublishDir)/LICENSE" Overwrite="true"
-                          Lines="$([MSBuild]::Escape('$(LicenseHeader)&#xA;&#xA;$(BindingsSection)&#xA;&#xA;$(JsonSection)&#xA;&#xA;$(RuntimeSection)'))" />
+                          Lines="$([MSBuild]::Escape('$(ProjectLicense)&#xA;&#xA;&#xA;$(LicenseSources)&#xA;&#xA;&#xA;Third-party licenses&#xA;&#xA;&#xA;$(BindingsSection)&#xA;&#xA;&#xA;$(JsonSection)&#xA;&#xA;&#xA;$(RuntimeSection)'))" />
     </Target>
 
     <Target Name="Package" AfterTargets="Publish" DependsOnTargets="GeneratePackageLicense"

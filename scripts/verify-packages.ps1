@@ -11,8 +11,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$licensePrefix = (Get-Content -Raw -LiteralPath (Join-Path $root 'LICENSE')).Replace("`r`n", "`n") +
-    "`n`nThird-party licenses`n"
+$licensePrefix = (Get-Content -Raw -LiteralPath (Join-Path $root 'LICENSE')).Replace("`r`n", "`n").TrimEnd() +
+    "`n`n`nPlugin source and build scripts: "
 $files = [ordered]@{}
 
 function Get-EntryHash($Entry) {
@@ -35,6 +35,7 @@ function Test-Package($Directory, $Name, $Module, $License, $ExpectedHash, $Expe
         try {
             $text = $reader.ReadToEnd().Replace("`r`n", "`n")
             if (-not $text.StartsWith($licensePrefix, [StringComparison]::Ordinal) -or
+                -not $text.Contains("`n`n`nThird-party licenses`n`n`nNetObsBindings`n") -or
                 $text -notmatch '(?m)^\.NET NativeAOT\nVersion: \d+\.\d+\.\d+$') { throw "Incorrect license in $Name." }
         }
         finally { $reader.Dispose() }

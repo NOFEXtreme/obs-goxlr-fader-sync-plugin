@@ -41,7 +41,7 @@ $license = Join-Path $pluginOutput 'publish/LICENSE'
 $licensePage = Join-Path $pluginOutput 'setup-license.txt'
 $originalLicense = Get-Content -Raw -LiteralPath (Join-Path $root 'LICENSE')
 $setupNotices = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'installer/SetupNotices.txt')
-Set-Content -LiteralPath $licensePage -Value ($originalLicense + "`n`n" + $setupNotices) -Encoding utf8BOM
+Set-Content -LiteralPath $licensePage -Value ($originalLicense.TrimEnd() + "`n`n`n" + $setupNotices.TrimEnd()) -Encoding utf8BOM
 if (Test-Path -LiteralPath $setup) { Remove-Item -LiteralPath $setup }
 & $InnoCompiler /Qp "/DVersion=$($version.Version)" "/DFileVersion=$($version.FileVersion)" `
     "/DPluginBinary=$binary" "/DLicensePath=$license" "/DLicensePagePath=$licensePage" "/O$package" $installer

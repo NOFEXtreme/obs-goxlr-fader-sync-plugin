@@ -130,19 +130,38 @@ begin
 end;
 
 function IsPluginLicense(Path: string): Boolean;
+const
+  SourceLine = 'Plugin source and build scripts: {#Url}';
+  CommitPrefix = SourceLine + '/tree/';
 var
+  Lines: TArrayOfString;
   Bytes: AnsiString;
-  Text, Hash: string;
-  Notices: Integer;
+  Text, Revision: string;
+  I, J: Integer;
 begin
   Result := False;
+  if not LoadStringsFromFile(Path, Lines) then Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do begin
+    if Lines[I] = SourceLine then begin
+      Result := True;
+      Exit;
+    end;
+    if Copy(Lines[I], 1, Length(CommitPrefix)) <> CommitPrefix then Continue;
+    Revision := Copy(Lines[I], Length(CommitPrefix) + 1, Length(Lines[I]));
+    if Length(Revision) <> 40 then Continue;
+    for J := 1 to 40 do begin
+      if Pos(Revision[J], '0123456789abcdefABCDEF') = 0 then Break;
+      if J = 40 then begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+
   if not LoadStringFromFile(Path, Bytes) then Exit;
   Text := Bytes;
   StringChangeEx(Text, #13#10, #10, True);
-  Notices := Pos(#10#10 + 'Third-party licenses' + #10, Text);
-  if Notices > 0 then Text := Copy(Text, 1, Notices - 1);
-  Hash := GetSHA256OfString(Text);
-  Result := (CompareText(Hash, ProjectLicenseHash) = 0) or (CompareText(Hash, OriginalLicenseHash) = 0);
+  Result := CompareText(GetSHA256OfString(Text), OriginalLicenseHash) = 0;
 end;
 
 function IsPluginDll(Path: string): Boolean;

@@ -17,7 +17,6 @@
 #define PluginName "GoXLR Fader Sync"
 #define DllName "FaderSyncPlugin.dll"
 #define Url "https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin"
-#define ProjectLicensePath SourcePath + "..\..\LICENSE"
 #define RegistryRoot "SOFTWARE\FaderSyncPlugin"
 
 [Setup]
@@ -87,7 +86,6 @@ const
   ModuleName = 'FaderSyncPlugin';
   ModuleFile = '{#DllName}';
   LicenseHash = '{#GetSHA256OfFile(LicensePath)}';
-  ProjectLicenseHash = '{#GetSHA256OfFile(ProjectLicensePath)}';
   OriginalLicenseHash = 'ffc781b4574754c31213a8530527fa4cf16cc134fc2264066def59f90b57baa0';
   InstallsKey = '{#RegistryRoot}\Installations';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\';
