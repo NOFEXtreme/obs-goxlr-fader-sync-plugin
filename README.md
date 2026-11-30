@@ -34,7 +34,7 @@ The Windows installer is unsigned, so Microsoft Defender SmartScreen may display
 
 Run `FaderSyncPlugin-win-x64-installer.exe` and check the OBS folder and installation type. Choose **Portable** for a portable OBS copy, including one you start with `--portable`.
 
-Existing filters keep their settings. Uninstall from **Installed apps** in Windows.
+Uninstall from **Installed apps** in Windows.
 
 <details>
 <summary>Install from a Windows ZIP</summary>
