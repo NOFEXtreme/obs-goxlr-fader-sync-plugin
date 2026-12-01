@@ -25,7 +25,6 @@ public class SocketClient : IDisposable
 
         await _client.WriteAsync(length, cancellationToken).ConfigureAwait(false);
         await _client.WriteAsync(messageBytes, cancellationToken).ConfigureAwait(false);
-        await _client.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<string> ReadMessageAsync(CancellationToken cancellationToken)

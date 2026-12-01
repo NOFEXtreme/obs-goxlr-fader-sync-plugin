@@ -239,7 +239,6 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         // The video thread owns the last input pair and its calculated state.
         private JsonObject? _lastStatus;
         private FilterSettings? _lastSettings;
-        private int _level = -1;
         private float _volume;
         private bool _muted, _hasState;
 
@@ -261,9 +260,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 var refreshProperties = statusChanged &&
                     PropertiesChanged(GetMixers(_lastStatus), GetMixers(status), current);
                 _hasState = TryGetChannelState(status, current, out var level, out _muted);
-                if (_hasState && (level != _level || current.OffsetMultiplier != _lastSettings?.OffsetMultiplier))
+                if (_hasState)
                     _volume = ChannelVolume.ToObsVolume(level, current.OffsetMultiplier);
-                _level = _hasState ? level : -1;
                 _lastStatus = status;
                 _lastSettings = current;
                 if (refreshProperties) Obs.obs_source_update_properties(source);

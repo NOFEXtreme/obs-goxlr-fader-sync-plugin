@@ -23,11 +23,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         {
             // A saved serial remains selected when opening OBS without that mixer.
             if (ReadString(settings, key).Length != 0) return;
-            foreach (var mixer in mixers)
-            {
-                fixed (byte* serial = Encoding.UTF8.GetBytes(mixer.Key + '\0'))
-                    ObsData.obs_data_set_string(settings, (sbyte*)key, (sbyte*)serial);
-            }
+            fixed (byte* serial = Encoding.UTF8.GetBytes(mixers.GetAt(0).Key + '\0'))
+                ObsData.obs_data_set_string(settings, (sbyte*)key, (sbyte*)serial);
         }
     }
 
@@ -55,7 +52,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
 
             var channels = AddList(properties, ChannelKey, "Channel"u8);
             AddItem(channels, "Microphone"u8, "Mic"u8);
-            AddItem(channels, "Chat"u8, "Chat"u8);
+            AddItem(channels, "Voice Chat"u8, "Chat"u8);
             AddItem(channels, "Music"u8, "Music"u8);
             AddItem(channels, "Game"u8, "Game"u8);
             AddItem(channels, "Console"u8, "Console"u8);
@@ -67,8 +64,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             AddItem(channels, "Line Out"u8, "LineOut"u8);
 
             var submix = AddList(properties, SubmixKey, "Submix"u8);
-            AddItem(submix, "A mix (Default)"u8, "A"u8);
-            AddItem(submix, "B mix"u8, "B"u8);
+            AddItem(submix, "A"u8, "A"u8);
+            AddItem(submix, "B"u8, "B"u8);
             ObsProperties.obs_property_set_enabled(submix, settings is not null &&
                 SubmixAvailable(mixers, settings.DeviceSerial, settings.ChannelName) ? (byte)1 : (byte)0);
             ObsProperties.obs_property_set_modified_callback(devices, &UpdateSubmixAvailability);
