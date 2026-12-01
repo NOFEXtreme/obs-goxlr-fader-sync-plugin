@@ -83,7 +83,7 @@ In Rider, use **Build** or **Build & Install** for your platform. Release packag
 
 </details>
 
-For troubleshooting, enable **Verbose Logging** in the filter. The [issue tracker](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/issues) explains how to collect OBS and installer logs.
+For troubleshooting, enable **Verbose Logging** in the filter. Report problems in the [issue tracker](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/issues).
 
 ## Credits
 

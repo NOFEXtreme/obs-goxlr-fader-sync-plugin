@@ -28,13 +28,18 @@ Write-Host "Inno Setup compiler is $InnoCompiler"
 
 $versionArgument = @()
 if ($ReleaseVersion) { $versionArgument += "-p:Version=$ReleaseVersion" }
-$properties = & dotnet msbuild $project -nologo -target:GetAssemblyVersion -getProperty:Version,FileVersion @versionArgument
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the plugin version.' }
-$version = ($properties -join "`n" | ConvertFrom-Json).Properties
-if (-not $version.Version -or -not $version.FileVersion) { throw 'Plugin version metadata is incomplete.' }
 
-& dotnet publish $project -c Release -r win-x64 --self-contained @versionArgument
-if ($LASTEXITCODE -ne 0) { throw 'Plugin build failed.' }
+Push-Location -LiteralPath $root
+try {
+    $properties = & dotnet msbuild $project -nologo -target:GetAssemblyVersion -getProperty:Version,FileVersion @versionArgument
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the plugin version.' }
+    $version = ($properties -join "`n" | ConvertFrom-Json).Properties
+    if (-not $version.Version -or -not $version.FileVersion) { throw 'Plugin version metadata is incomplete.' }
+
+    & dotnet publish $project -c Release -r win-x64 --self-contained @versionArgument
+    if ($LASTEXITCODE -ne 0) { throw 'Plugin build failed.' }
+}
+finally { Pop-Location }
 
 $binary = Join-Path $pluginOutput 'publish/FaderSyncPlugin.dll'
 $license = Join-Path $pluginOutput 'publish/LICENSE'

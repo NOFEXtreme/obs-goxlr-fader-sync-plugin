@@ -11,13 +11,18 @@ fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 version=()
 if [[ -n ${FADERSYNC_VERSION:-} ]]; then version=(-p:Version="$FADERSYNC_VERSION"); fi
-dotnet publish "$root/FaderSyncPlugin/FaderSyncPlugin.csproj" -c Release -r linux-x64 --self-contained "${version[@]}"
+(cd -- "$root" && dotnet publish FaderSyncPlugin/FaderSyncPlugin.csproj -c Release -r linux-x64 --self-contained "${version[@]}")
 test -s "$package/FaderSyncPlugin-linux-x64.zip"
 test -s "$package/FaderSyncPlugin-linux-x64-obs32.zip"
 echo "Package is in $package"
 
 is_plugin_binary() {
-    [[ -f $1 && ! -L $1 ]] && grep -aqF -- 'GoXlrChannelSyncFilter' "$1"
+    local header
+    [[ -f $1 && ! -L $1 ]] || return 1
+    header=$(od -An -v -w20 -N20 -tx1 -- "$1") || return 1
+    # ELF64 little-endian, ET_DYN, x86-64.
+    [[ $header == ' 7f 45 4c 46 02 01 '*" 03 00 3e 00" ]] &&
+        grep -aqF -- 'GoXlrChannelSyncFilter' "$1"
 }
 
 is_plugin_license() {

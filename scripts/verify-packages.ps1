@@ -51,6 +51,7 @@ function Test-Package($Directory, $Name, $Module, $License, $ExpectedHash, $Expe
 
 if ($WindowsDirectory) {
     $dll = 'FaderSyncPlugin.dll'
+    $WindowsDirectory = (Resolve-Path -LiteralPath $WindowsDirectory).ProviderPath
     if ($WindowsBinary) { $WindowsBinary = (Resolve-Path -LiteralPath $WindowsBinary).ProviderPath }
     $dllHash = if ($WindowsBinary) { (Get-FileHash -LiteralPath $WindowsBinary).Hash }
     $licenseHash = if ($WindowsBinary) {
@@ -90,6 +91,7 @@ if ($WindowsDirectory) {
 }
 
 if ($LinuxDirectory) {
+    $LinuxDirectory = (Resolve-Path -LiteralPath $LinuxDirectory).ProviderPath
     if ($LinuxBinary) { $LinuxBinary = (Resolve-Path -LiteralPath $LinuxBinary).ProviderPath }
     $hash = if ($LinuxBinary) { (Get-FileHash -LiteralPath $LinuxBinary).Hash }
     $licenseHash = if ($LinuxBinary) {
@@ -103,7 +105,7 @@ if ($files.Count -eq 0) { throw 'Specify the package directory to verify.' }
 if ($Manifest) {
     if ($files.Count -ne 6) { throw 'A release manifest requires all six packages.' }
     $files.Keys | Sort-Object | ForEach-Object {
-        '{0}  {1}' -f (Get-FileHash $files[$_]).Hash.ToLowerInvariant(), $_
+        '{0}  {1}' -f (Get-FileHash -LiteralPath $files[$_]).Hash.ToLowerInvariant(), $_
     } | Set-Content -LiteralPath $Manifest -Encoding ascii
 }
 Write-Host "Verified $($files.Count) release packages."
