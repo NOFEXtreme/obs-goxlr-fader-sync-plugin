@@ -1,15 +1,15 @@
 # GoXLR Fader Sync
 
-Make an OBS audio source follow a GoXLR fader. This fork of [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) works with the GoXLR Full and Mini.
+Control the volume of an OBS audio source with a GoXLR fader. This fork of [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) works with the GoXLR Full and Mini.
 
 [Downloads](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases) · [Installation](#installation) · [Usage](#usage)
 
 ## Features
 
-- Matches OBS volume to the GoXLR volume curve, including complete silence at the bottom of the fader.
+- Uses a measured volume curve to match GoXLR levels in OBS, down to complete silence.
+- Keeps the current volume and mute state when GoXLR Utility disconnects and resumes sync automatically.
 - Supports GoXLR channels and Submix A or B where available.
 - Lets you adjust the volume offset and choose how GoXLR mute affects OBS.
-- Keeps the current volume and mute state when GoXLR Utility disconnects and resumes sync when it reconnects.
 
 ![Gain at zero offset for the NOFEXtreme fork and Original Fader Sync. The fork reaches −∞ at the bottom of the fader.](volume-curve.svg)
 
@@ -18,23 +18,21 @@ The curve matches the measured GoXLR Full levels within 0.003 dB on firmware `1.
 ## Requirements
 
 - [OBS Studio](https://obsproject.com/) 30.0.0 or later on Windows or native Linux, x64. Linux also needs glibc 2.34 or later.
-- [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility) 1.0 or later on the OBS computer. Enable its HTTP server and connect your GoXLR.
+- [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility) 1.0 or later on the OBS computer. Enable its HTTP server and connect your GoXLR. The official GoXLR app is incompatible with this plugin.
 
 ## Installation
 
 Close OBS Studio and download the installer or ZIP for your setup. [Releases](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases)
 
-If you already use the original GoXLR Fader Sync plugin, you can install this version over it without uninstalling it first. Your existing filters and settings will be preserved.
-
-If you install from a ZIP, replace the existing plugin files using the appropriate layout for your OBS version. When replacing the original 1.4.0 package, remove its old `bin/64bit/UtilityClient.pdb` and its `data` folder if empty.
+You can update the original GoXLR Fader Sync 1.2.0 through 1.4.0 and keep your filters and settings. For a ZIP update, replace the files in the layout for your OBS version. If you switch layouts, remove the old Fader Sync module and its license after extracting the new copy. You can also remove the original plugin’s `UtilityClient.pdb` and its empty `data` folder if present.
 
 ### Windows
 
 The Windows installer is unsigned, so Microsoft Defender SmartScreen may display a warning. Verify your download using `SHA256SUMS.txt` before proceeding.
 
-Run `FaderSyncPlugin-win-x64-installer.exe` and check the OBS folder and installation type. Choose **Portable** for a portable OBS copy, including one you start with `--portable`.
+**Standard** uses the shared Windows plugin directory, including for Steam. **Portable** keeps the plugin inside that OBS folder. OBS 33 introduced a new layout for both.
 
-Uninstall from **Installed apps** in Windows.
+If you use `FaderSyncPlugin-win-x64-installer.exe`, check the OBS folder and select **Portable** for a portable OBS copy, including one you start with `--portable`. Run the uninstaller in the plugin’s installation folder to remove an EXE installation.
 
 <details>
 <summary>Install from a Windows ZIP</summary>
@@ -42,10 +40,9 @@ Uninstall from **Installed apps** in Windows.
 | OBS installation | Extract |
 | --- | --- |
 | OBS 33 or later, Standard or Steam | `FaderSyncPlugin-win-x64.zip` into `%ProgramData%\obs-studio\plugins` |
+| OBS 33 or later, Portable | `FaderSyncPlugin-win-x64.zip` into the portable OBS folder’s `plugins` directory |
 | OBS 30–32, Standard or Steam | `FaderSyncPlugin-win-x64-obs32.zip` into `%ProgramData%\obs-studio\plugins` |
 | OBS 30–32, Portable | `FaderSyncPlugin-win-x64-portable.zip` into the portable OBS folder |
-
-Use the installer for portable OBS 33 or later. When replacing a ZIP install in a different folder, remove the old Fader Sync files so OBS has one copy to load.
 
 </details>
 
@@ -69,11 +66,17 @@ To uninstall a ZIP installation, remove its plugin files from the folder where y
 3. Select **Device** and **Channel**. Use one active sync filter per source.
 
 - **Submix** chooses A or B when the channel has separate levels.
-- **Volume Offset (dB)** changes the level by up to ±60 dB. A silent fader stays silent.
+- **Volume Offset (dB)** changes the level by up to ±60 dB.
 - With **Sync OBS mute button**, GoXLR controls the OBS mute button. With **Manual OBS mute button**, GoXLR mutes by setting volume to zero and leaves the OBS mute button under your control.
 - **Verbose Logging** records volume and mute changes in the OBS log.
 
-GoXLR mute to **All**, **Stream Mix**, or **Stream Mix + VOD** silences the source. VOD-only mute leaves it active. Capture audio before the GoXLR fader changes its level so the gain is applied once. The tested Chat capture path already applies its own dynamics processing.
+Muting to **All**, **Stream Mix** or **Stream Mix 1** silences the entire OBS source. The same applies to **Stream Mixes 1 + 2** or **Stream Mix + VOD**. Muting only **Stream Mix 2** or **VOD** leaves the source active. The names and options in GoXLR Utility depend on your device, firmware, and driver.
+
+Choose an audio source whose volume is not already controlled by the same GoXLR fader.
+
+### Voice Chat on GoXLR Full
+
+On GoXLR Full firmware `1.5.1.901`, we measured that Voice Chat boosts quiet sounds and reduces louder ones in both WASAPI Shared and Exclusive modes.
 
 ## Development
 

@@ -1,44 +1,14 @@
-*.swp
-*.*~
-project.lock.json
 .DS_Store
-*.pyc
-nupkg/
+__pycache__/
 
-# Visual Studio Code
-.vscode
-
-# Rider
+# IDEs
 /.idea/
-
-# User-specific files
+/.vs/
+/.vscode/
 *.suo
 *.user
-*.userosscache
-*.sln.docstates
 
-# Build results
-[Dd]ebug/
-[Dd]ebugPublic/
-[Rr]elease/
-[Rr]eleases/
-x64/
-x86/
-build/
-bld/
+# .NET
 [Bb]in/
 [Oo]bj/
-[Oo]ut/
-msbuild.log
-msbuild.err
-msbuild.wrn
-
-# Visual Studio 2015
-.vs/
-
-# Test Project (used for local tests)
-/TestProject
 TestResults/
-
-# dotCover reports
-.dotCover/
