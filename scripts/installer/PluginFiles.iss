@@ -286,18 +286,11 @@ begin
   if not FindFirst(Dir + '\is-*.tmp', Found) then Exit;
   try
     // A terminated Setup can leave the complete replacement uninstaller at its temporary name.
-    if not LoadStringFromFile(Uninstaller, Expected) then begin
-      Log('Could not read the installed uninstaller for temporary file cleanup: ' + Uninstaller);
-      Exit;
-    end;
+    if not LoadStringFromFile(Uninstaller, Expected) then Exit;
     repeat
       if ((Found.Attributes and $410) <> 0) or (Found.SizeHigh <> 0) or (Found.SizeLow <> Length(Expected)) then Continue;
       Path := Dir + '\' + Found.Name;
-      if not LoadStringFromFile(Path, Bytes) then begin
-        Log('Could not read the temporary uninstaller candidate: ' + Path);
-        Continue;
-      end;
-      if Bytes = Expected then
+      if LoadStringFromFile(Path, Bytes) and (Bytes = Expected) then
         try
           RemoveFile(Path);
         except

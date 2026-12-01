@@ -38,7 +38,7 @@ remove_legacy_files() {
             '50550a7ae3f3fedbc0b9df955bd668af786ea08795745a845aae924336c659a0  -'|\
             '28d48bae9ba90a98e78b5f116faf0f666befb2f97b09cab42fa840b71ea32998  -'|\
             '9e654e1a3c5d5f6b5ff2d2dd72e86ee9a8d70bfa671e9e9cbf9c8fced6a4966b  -')
-                rm -- "$symbols" || printf 'Could not remove obsolete symbols: %s\n' "$symbols" >&2
+                rm -- "$symbols" || true
                 ;;
         esac
     fi

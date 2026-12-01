@@ -51,7 +51,8 @@ function Test-Package($Directory, $Name, $Module, $License, $ExpectedHash, $Expe
 
 if ($WindowsDirectory) {
     $dll = 'FaderSyncPlugin.dll'
-    $dllHash = if ($WindowsBinary) { (Get-FileHash $WindowsBinary).Hash }
+    if ($WindowsBinary) { $WindowsBinary = (Resolve-Path -LiteralPath $WindowsBinary).ProviderPath }
+    $dllHash = if ($WindowsBinary) { (Get-FileHash -LiteralPath $WindowsBinary).Hash }
     $licenseHash = if ($WindowsBinary) {
         (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $WindowsBinary) 'LICENSE')).Hash
     }
@@ -89,7 +90,8 @@ if ($WindowsDirectory) {
 }
 
 if ($LinuxDirectory) {
-    $hash = if ($LinuxBinary) { (Get-FileHash $LinuxBinary).Hash }
+    if ($LinuxBinary) { $LinuxBinary = (Resolve-Path -LiteralPath $LinuxBinary).ProviderPath }
+    $hash = if ($LinuxBinary) { (Get-FileHash -LiteralPath $LinuxBinary).Hash }
     $licenseHash = if ($LinuxBinary) {
         (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $LinuxBinary) 'LICENSE')).Hash
     }
