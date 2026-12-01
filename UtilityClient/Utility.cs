@@ -16,11 +16,9 @@ public class Utility(Action<string>? warn = null) : WebsocketClient
     private ulong _requestId = StatusRequestId;
     private PendingCommand? _pending;
     private Task<bool>? _commandTask;
-    private bool _commandTimedOut;
 
     public JsonObject? Status => Volatile.Read(ref _status);
     public bool CommandPending => Volatile.Read(ref _pending) is not null;
-    public bool CommandTimedOut => Volatile.Read(ref _commandTimedOut);
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
@@ -119,6 +117,7 @@ public class Utility(Action<string>? warn = null) : WebsocketClient
     private async Task<bool> SendCommandAsync(PendingCommand command, string serial, string name, string target,
         JsonValue value, CancellationToken cancellationToken)
     {
+        var sent = false;
         try
         {
             var message = new JsonObject
@@ -139,22 +138,22 @@ public class Utility(Action<string>? warn = null) : WebsocketClient
             }
 
             await SendMessageAsync(message, timeout.Token).ConfigureAwait(false);
+            sent = true;
             var error = await command.Result.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
             if (error is null) return true;
             warn?.Invoke($"GoXLR Utility rejected {name} for '{target}': {error}");
+        }
+        catch (OperationCanceledException) when (sent && !cancellationToken.IsCancellationRequested)
+        {
+            // Ok can arrive without a Patch when the device status did not change.
+            warn?.Invoke($"Timed out waiting for the reply or state change for {name} ('{target}').");
         }
         catch (Exception exception)
         {
             if (!cancellationToken.IsCancellationRequested)
             {
-                var timedOut = exception is OperationCanceledException;
-                var reason = timedOut
-                    ? "Timed out waiting for the reply or state change"
-                    : exception.Message;
-                Volatile.Write(ref _commandTimedOut, timedOut);
                 lock (_commands) _receiving = null;
-                warn?.Invoke($"{reason} for {name} ('{target}'). Reconnecting to GoXLR Utility.");
-                // The command may have taken effect. Start with a new snapshot instead of retrying it.
+                warn?.Invoke($"{exception.Message} for {name} ('{target}'). Reconnecting to GoXLR Utility.");
                 Abort();
             }
         }
