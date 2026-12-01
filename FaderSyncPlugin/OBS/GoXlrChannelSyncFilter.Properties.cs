@@ -78,7 +78,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             AddItem(mute, "Sync OBS mute button"u8, "MUTE_CHANNEL"u8);
             AddItem(mute, "Manual OBS mute button"u8, "FADER_VOLUME"u8);
             fixed (byte* help = """
-                Sync: GoXLR controls the OBS mute button.
+                Sync: OBS and GoXLR share mute for All, the main stream mix, or both stream mixes.
                 Manual: You control the OBS mute button (GoXLR mutes by setting volume to zero).
                 """u8)
                 ObsProperties.obs_property_set_long_description(mute, (sbyte*)help);
@@ -129,12 +129,11 @@ internal static unsafe partial class GoXlrChannelSyncFilter
     private static bool SubmixAvailable(JsonObject? mixers, string serial, string channel)
     {
         var levels = (mixers?[serial] as JsonObject)?["levels"] as JsonObject;
-        return !HasSharedVolume(channel) && TryReadLevel(GetSubmixVolume(levels?["submix"], channel), out _);
+        return !HasSharedVolume(channel) && TryReadLevel(GetSubmixInput(levels?["submix"], channel)?["volume"], out _);
     }
 
     private static string? DeviceType(JsonNode? mixer) =>
-        ((mixer as JsonObject)?["hardware"] as JsonObject)?["device_type"] is JsonValue value &&
-        value.TryGetValue<string>(out var model) ? model : null;
+        ReadString(((mixer as JsonObject)?["hardware"] as JsonObject)?["device_type"]);
 
     private static bool PropertiesChanged(JsonObject? previous, JsonObject? current, FilterSettings settings)
     {

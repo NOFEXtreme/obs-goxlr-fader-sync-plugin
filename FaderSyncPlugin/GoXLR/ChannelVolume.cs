@@ -28,4 +28,30 @@ internal static class ChannelVolume
         var gain = GainTable[level];
         return gain == 0 ? 0 : (float)(gain / 7844.0 * offsetMultiplier);
     }
+
+    public static int ToGoXlrLevel(float volume, double offsetMultiplier, int currentLevel)
+    {
+        var first = 0;
+        var last = GainTable.Length - 1;
+        volume = Math.Clamp(volume, 0, ToObsVolume(last, offsetMultiplier));
+
+        while (first < last)
+        {
+            var middle = (first + last) / 2;
+            if (ToObsVolume(middle, offsetMultiplier) < volume) first = middle + 1;
+            else last = middle;
+        }
+
+        double Error(int level) => Math.Abs((double)ToObsVolume(level, offsetMultiplier) - volume);
+
+        var nearest = first > 0 && Error(first - 1) <= Error(first) ? first - 1 : first;
+        if (Error(currentLevel) <= Error(nearest)) return currentLevel;
+
+        // Move only to the nearest edge of a plateau with the same gain.
+        var step = currentLevel < nearest ? -1 : 1;
+        var gain = ToObsVolume(nearest, offsetMultiplier);
+        while (nearest != currentLevel && ToObsVolume(nearest + step, offsetMultiplier) == gain)
+            nearest += step;
+        return nearest;
+    }
 }

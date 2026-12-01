@@ -14,7 +14,8 @@ public static class UtilitySingleton
     private static CancellationTokenSource? _cancellation;
     private static Task? _connectionTask;
 
-    public static JsonObject? Status => Volatile.Read(ref _utility)?.Status;
+    public static Utility? Connection => Volatile.Read(ref _utility);
+    public static JsonObject? Status => Connection?.Status;
 
     public static void Start()
     {
@@ -53,7 +54,7 @@ public static class UtilitySingleton
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                using (var utility = new Utility())
+                using (var utility = new Utility(Log.Warning))
                 {
                     try
                     {

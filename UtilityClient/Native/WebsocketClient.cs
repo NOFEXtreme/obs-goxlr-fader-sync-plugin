@@ -6,6 +6,7 @@ namespace GoXLRUtilityClient.Native;
 public class WebsocketClient : IDisposable
 {
     private readonly ClientWebSocket _client = new();
+    private readonly SemaphoreSlim _send = new(1, 1);
     private readonly byte[] _receiveBuffer = new byte[4096];
 
     protected Task OpenAsync(Uri uri, CancellationToken cancellationToken)
@@ -15,11 +16,21 @@ public class WebsocketClient : IDisposable
         return _client.ConnectAsync(uri, cancellationToken);
     }
 
-    protected Task SendMessageAsync(string message, CancellationToken cancellationToken)
+    protected async Task SendMessageAsync(string message, CancellationToken cancellationToken)
     {
         var bytes = new ArraySegment<byte>(Encoding.UTF8.GetBytes(message));
-        return _client.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken);
+        await _send.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _client.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _send.Release();
+        }
     }
+
+    protected void Abort() => _client.Abort();
 
     protected async Task<string?> ReceiveMessageAsync(CancellationToken cancellationToken)
     {
@@ -47,7 +58,15 @@ public class WebsocketClient : IDisposable
         var result = await _client.ReceiveAsync(_receiveBuffer.AsMemory(), cancellationToken).ConfigureAwait(false);
         if (result.MessageType == WebSocketMessageType.Close)
         {
-            await _client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellationToken).ConfigureAwait(false);
+            await _send.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _send.Release();
+            }
         }
         else if (result.MessageType != WebSocketMessageType.Text)
         {
@@ -57,5 +76,9 @@ public class WebsocketClient : IDisposable
         return result;
     }
 
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        _client.Dispose();
+        _send.Dispose();
+    }
 }

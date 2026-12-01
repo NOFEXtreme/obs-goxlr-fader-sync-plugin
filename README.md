@@ -1,6 +1,6 @@
 # GoXLR Fader Sync
 
-Control the volume of an OBS audio source with a GoXLR Full or Mini fader. This fork of [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) follows the measured gain curve all the way down to silence.
+Sync an OBS audio source with a GoXLR Full or Mini. This fork of [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) follows the measured gain curve all the way down to silence.
 
 OBS keeps its current volume and mute state while GoXLR Utility is disconnected. Sync resumes automatically when it reconnects.
 
@@ -54,12 +54,14 @@ In `FaderSyncPlugin-win-x64-installer.exe`, select your OBS folder and installat
 2. Open **Filters** for an audio source and add **Sync volume with GoXLR Channel**.
 3. Select **Device** and **Channel**. Use one active sync filter per source.
 
+On GoXLR Full, volume changes work both ways. Moving the OBS slider changes the level in GoXLR Utility and can affect other outputs that use that level or a linked submix. On GoXLR Mini, the GoXLR fader controls the OBS volume.
+
 - **Submix** chooses A or B when the channel has separate levels.
 - **Volume Offset (dB)** changes the level by up to ±60 dB.
-- **Sync OBS mute button** lets GoXLR control the OBS mute button. **Manual OBS mute button** sets volume to zero on GoXLR mute and leaves the OBS button under your control.
+- **Sync OBS mute button** shares mute between OBS and the assigned GoXLR fader on Full and Mini. **Manual OBS mute button** sets volume to zero on GoXLR mute and leaves the OBS button under your control.
 - **Verbose Logging** records volume and mute changes in the OBS log.
 
-Muting to **All**, **Stream Mix**, **Stream Mix 1**, or both mixes (**Stream Mixes 1 + 2** or **Stream Mix + VOD**) silences the entire OBS source. Muting to **Stream Mix 2** or **VOD** alone leaves it active. The available options depend on your device, firmware, and driver.
+Mute sync applies to **All**, **Stream Mix**, **Stream Mix 1**, and both mixes (**Stream Mixes 1 + 2** or **Stream Mix + VOD**). It silences the entire OBS source. Other output mutes stay independent. You can also clear a long-press **Mute to All** from OBS in Sync mode.
 
 Choose an audio source whose volume is not already controlled by the same GoXLR fader.
 
