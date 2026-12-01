@@ -11,8 +11,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
 {
     private static readonly Logger Log = new(nameof(GoXlrChannelSyncFilter));
     // The video thread restores each device control once per connection.
-    private static readonly ConditionalWeakTable<Utility, HashSet<(string Serial, string Channel, bool? SubmixB)>>
-        RestoredControls = new();
+    private static readonly ConditionalWeakTable<Utility,
+        Dictionary<(string Serial, string Channel, bool? SubmixB), (int? A, int? B)>> RestoredControls = new();
 
     public static void Register()
     {
@@ -197,6 +197,14 @@ internal static unsafe partial class GoXlrChannelSyncFilter
     {
         level = 0;
         return node is JsonValue value && value.TryGetValue(out level) && level is >= 0 and <= 255;
+    }
+
+    private static (int? A, int? B) ReadLevels(JsonObject status, FilterSettings settings)
+    {
+        var levels = (GetMixers(status)?[settings.DeviceSerial] as JsonObject)?["levels"] as JsonObject;
+        var main = (levels?["volumes"] as JsonObject)?[settings.ChannelName];
+        var submix = GetSubmixInput(levels?["submix"], settings.ChannelName)?["volume"];
+        return (TryReadLevel(main, out var a) ? a : null, TryReadLevel(submix, out var b) ? b : null);
     }
 
     private static FilterSettings ReadSettings(obs_data* settings)
@@ -406,16 +414,20 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 (confirmed.Level is null || state.Level == confirmed.Level);
             var restored = RestoredControls.GetOrCreateValue(utility);
             var muteKey = (settings.DeviceSerial, settings.ChannelName, (bool?)null);
+            var muteClaimed = restored.TryGetValue(muteKey, out var beforeMute);
+            if (state.LevelHidden && (state.SubmixB ? beforeMute.B : beforeMute.A) is { } visibleLevel)
+                _knownLevel = visibleLevel;
+
             var muteToAll = obsMuted && _knownLongMute;
             var restoreMute = !settings.MuteViaVolume && (state.CanSetMute || (muteToAll && state.HasMuteControl)) &&
-                (newerMute || !restored.Contains(muteKey));
+                (newerMute || !muteClaimed);
             var unmuteFirst = restoreMute && !obsMuted && state.RestoresLevelOnUnmute;
             var volumeKey = (settings.DeviceSerial, settings.ChannelName, (bool?)(state.SubmixB && state.IndependentSubmix));
             int? requestedLevel = null;
 
             // Clear an existing All mute before changing its stored level. For a new All mute, set the level first.
             if (!unmuteFirst && state.CanSetControls && !state.RestoresLevelOnUnmute &&
-                (newerVolume || !restored.Contains(volumeKey)))
+                (newerVolume || !restored.ContainsKey(volumeKey)))
             {
                 if (_volumeMasked && obsVolume == 0) requestedLevel = _knownLevel;
                 else if (CanConvertVolume(obsVolume, settings))
@@ -423,7 +435,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 if (requestedLevel == state.Level)
                 {
                     _knownLevel = state.Level;
-                    restored.Add(volumeKey);
+                    restored.TryAdd(volumeKey, default);
                     requestedLevel = null;
                 }
             }
@@ -433,7 +445,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 if (!restoreMute) return false;
                 if (muteToAll ? state.LongMute : obsMuted == state.Muted)
                 {
-                    restored.Add(muteKey);
+                    restored.TryAdd(muteKey, default);
                     return false;
                 }
             }
@@ -441,8 +453,12 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             if (SubmitEdit(utility, status, settings, state, obsVolume, obsMuted, requestedLevel, muteToAll) is { } command)
             {
                 _edit = command;
-                // Linked A/B share one target. Competing filters use the first restoration of that control.
-                restored.Add(requestedLevel.HasValue ? volumeKey : muteKey);
+                // Other filters on this channel can miss the visible levels before the All patch.
+                if (requestedLevel is null && obsMuted && (muteToAll || state.MuteType == "All") &&
+                    state.Device == "Full" && !state.LockFaders && !state.MutesAll)
+                    restored[muteKey] = ReadLevels(status, settings);
+                else
+                    restored.TryAdd(requestedLevel.HasValue ? volumeKey : muteKey, default);
             }
             return true;
         }
