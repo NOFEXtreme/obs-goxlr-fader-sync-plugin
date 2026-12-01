@@ -78,7 +78,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             AddItem(mute, "Sync OBS mute button"u8, "MUTE_CHANNEL"u8);
             AddItem(mute, "Manual OBS mute button"u8, "FADER_VOLUME"u8);
             fixed (byte* help = """
-                Sync: OBS and GoXLR share mute for All, the main stream mix, or both stream mixes.
+                Sync: OBS and GoXLR control each other's mute state.
                 Manual: You control the OBS mute button (GoXLR mutes by setting volume to zero).
                 """u8)
                 ObsProperties.obs_property_set_long_description(mute, (sbyte*)help);
