@@ -16,9 +16,11 @@ public class Utility(Action<string>? warn = null) : WebsocketClient
     private ulong _requestId = StatusRequestId;
     private PendingCommand? _pending;
     private Task<bool>? _commandTask;
+    private bool _commandTimedOut;
 
     public JsonObject? Status => Volatile.Read(ref _status);
     public bool CommandPending => Volatile.Read(ref _pending) is not null;
+    public bool CommandTimedOut => Volatile.Read(ref _commandTimedOut);
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
@@ -145,9 +147,11 @@ public class Utility(Action<string>? warn = null) : WebsocketClient
         {
             if (!cancellationToken.IsCancellationRequested)
             {
-                var reason = exception is OperationCanceledException
+                var timedOut = exception is OperationCanceledException;
+                var reason = timedOut
                     ? "Timed out waiting for the reply or state change"
                     : exception.Message;
+                Volatile.Write(ref _commandTimedOut, timedOut);
                 lock (_commands) _receiving = null;
                 warn?.Invoke($"{reason} for {name} ('{target}'). Reconnecting to GoXLR Utility.");
                 // The command may have taken effect. Start with a new snapshot instead of retrying it.
