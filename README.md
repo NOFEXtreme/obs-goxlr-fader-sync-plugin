@@ -1,15 +1,10 @@
 # GoXLR Fader Sync
 
-Control the volume of an OBS audio source with a GoXLR fader. This fork of [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) works with the GoXLR Full and Mini.
+Control the volume of an OBS audio source with a GoXLR Full or Mini fader. This fork of [GoXLR Fader Sync](https://github.com/parzival-space/obs-goxlr-fader-sync-plugin) follows the measured gain curve all the way down to silence.
+
+OBS keeps its current volume and mute state while GoXLR Utility is disconnected. Sync resumes automatically when it reconnects.
 
 [Downloads](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases) · [Installation](#installation) · [Usage](#usage)
-
-## Features
-
-- Uses a measured volume curve to match GoXLR levels in OBS, down to complete silence.
-- Keeps the current volume and mute state when GoXLR Utility disconnects and resumes sync automatically.
-- Supports GoXLR channels and Submix A or B where available.
-- Lets you adjust the volume offset and choose how GoXLR mute affects OBS.
 
 ![Gain at zero offset for the NOFEXtreme fork and Original Fader Sync. The fork reaches −∞ at the bottom of the fader.](volume-curve.svg)
 
@@ -18,21 +13,19 @@ The curve matches the measured GoXLR Full levels within 0.003 dB on firmware `1.
 ## Requirements
 
 - [OBS Studio](https://obsproject.com/) 30.0.0 or later on Windows or native Linux, x64. Linux also needs glibc 2.34 or later.
-- [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility) 1.0 or later on the OBS computer. Enable its HTTP server and connect your GoXLR. The official GoXLR app is incompatible with this plugin.
+- [GoXLR Utility](https://github.com/GoXLR-on-Linux/goxlr-utility) 1.0 or later on the OBS computer, with its HTTP server enabled. The official GoXLR app is incompatible with this plugin.
 
 ## Installation
 
-Close OBS Studio and download the installer or ZIP for your setup. [Releases](https://github.com/NOFEXtreme/obs-goxlr-fader-sync-plugin/releases)
+Close OBS Studio and download the installer or ZIP for your setup. Existing filters and settings are kept when updating from the original GoXLR Fader Sync 1.2.0 through 1.4.0.
 
-You can update the original GoXLR Fader Sync 1.2.0 through 1.4.0 and keep your filters and settings. For a ZIP update, replace the files in the layout for your OBS version. If you switch layouts, remove the old Fader Sync module and its license after extracting the new copy. You can also remove the original plugin’s `UtilityClient.pdb` and its empty `data` folder if present.
+For ZIP updates, use the layout for your OBS version. If you switch layouts, remove any leftover plugin files from the old layout. To uninstall a ZIP installation, remove its plugin files.
 
 ### Windows
 
 The Windows installer is unsigned, so Microsoft Defender SmartScreen may display a warning. Verify your download using `SHA256SUMS.txt` before proceeding.
 
-**Standard** uses the shared Windows plugin directory, including for Steam. **Portable** keeps the plugin inside that OBS folder. OBS 33 introduced a new layout for both.
-
-If you use `FaderSyncPlugin-win-x64-installer.exe`, check the OBS folder and select **Portable** for a portable OBS copy, including one you start with `--portable`. Run the uninstaller in the plugin’s installation folder to remove an EXE installation.
+In `FaderSyncPlugin-win-x64-installer.exe`, select your OBS folder and installation type. Choose **Standard** for a regular or Steam installation and **Portable** for a portable copy, including OBS started with `--portable`. The uninstaller is in the plugin’s installation folder.
 
 <details>
 <summary>Install from a Windows ZIP</summary>
@@ -55,10 +48,6 @@ If you use `FaderSyncPlugin-win-x64-installer.exe`, check the OBS folder and sel
 
 `XDG_DATA_HOME` defaults to `~/.local/share` and `XDG_CONFIG_HOME` to `~/.config`.
 
-When switching to OBS 33 or later, install the new ZIP and remove the old `bin/64bit/FaderSyncPlugin.so` and `LICENSE` from the `FaderSyncPlugin` folder under the old path. If you installed through a system package or a custom plugin path, update it the same way.
-
-To uninstall a ZIP installation, remove its plugin files from the folder where you extracted it.
-
 ## Usage
 
 1. Start GoXLR Utility and OBS Studio.
@@ -67,16 +56,16 @@ To uninstall a ZIP installation, remove its plugin files from the folder where y
 
 - **Submix** chooses A or B when the channel has separate levels.
 - **Volume Offset (dB)** changes the level by up to ±60 dB.
-- With **Sync OBS mute button**, GoXLR controls the OBS mute button. With **Manual OBS mute button**, GoXLR mutes by setting volume to zero and leaves the OBS mute button under your control.
+- **Sync OBS mute button** lets GoXLR control the OBS mute button. **Manual OBS mute button** sets volume to zero on GoXLR mute and leaves the OBS button under your control.
 - **Verbose Logging** records volume and mute changes in the OBS log.
 
-Muting to **All**, **Stream Mix** or **Stream Mix 1** silences the entire OBS source. The same applies to **Stream Mixes 1 + 2** or **Stream Mix + VOD**. Muting only **Stream Mix 2** or **VOD** leaves the source active. The names and options in GoXLR Utility depend on your device, firmware, and driver.
+Muting to **All**, **Stream Mix**, **Stream Mix 1**, or both mixes (**Stream Mixes 1 + 2** or **Stream Mix + VOD**) silences the entire OBS source. Muting to **Stream Mix 2** or **VOD** alone leaves it active. The available options depend on your device, firmware, and driver.
 
 Choose an audio source whose volume is not already controlled by the same GoXLR fader.
 
 ### Voice Chat on GoXLR Full
 
-On GoXLR Full firmware `1.5.1.901`, we measured that Voice Chat boosts quiet sounds and reduces louder ones in both WASAPI Shared and Exclusive modes.
+In tests on GoXLR Full firmware `1.5.1.901`, Voice Chat boosted quiet sounds and reduced louder ones in both WASAPI Shared and Exclusive modes.
 
 ## Development
 
@@ -86,7 +75,7 @@ On GoXLR Full firmware `1.5.1.901`, we measured that Voice Chat boosts quiet sou
 Use the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) pinned in `global.json` and its [Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites).
 
 - **Windows.** Run `./scripts/build-windows.ps1` with PowerShell 7 and [Inno Setup 7](https://jrsoftware.org/isdl.php). Pass `-Install` to install the build.
-- **Linux.** Run `bash scripts/build-linux.sh`. Pass `--install` to install for the native `obs` on your `PATH`. On OBS 33 or later, this moves recognized older copies to the new layout.
+- **Linux.** Run `bash scripts/build-linux.sh`. Pass `--install` to install for the native `obs` on your `PATH`.
 
 In Rider, use **Build** or **Build & Install** for your platform. Release archives include the plugin’s license and dependency source links.
 

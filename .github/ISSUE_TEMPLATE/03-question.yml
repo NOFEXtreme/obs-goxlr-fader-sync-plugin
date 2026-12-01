@@ -1,0 +1,9 @@
+name: Question or suggestion
+description: Ask for help or suggest an improvement.
+body:
+  - type: textarea
+    id: message
+    attributes:
+      label: What would you like to ask or suggest?
+    validations:
+      required: true
