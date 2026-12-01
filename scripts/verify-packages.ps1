@@ -3,8 +3,6 @@ param(
     [string]$LinuxDirectory,
     [string]$WindowsBinary,
     [string]$LinuxBinary,
-    [string]$WindowsLicense,
-    [string]$LinuxLicense,
     [string]$Manifest,
     [string]$ExpectedVersion
 )
@@ -54,8 +52,9 @@ function Test-Package($Directory, $Name, $Module, $License, $ExpectedHash, $Expe
 if ($WindowsDirectory) {
     $dll = 'FaderSyncPlugin.dll'
     $dllHash = if ($WindowsBinary) { (Get-FileHash $WindowsBinary).Hash }
-    if ($WindowsBinary -and -not $WindowsLicense) { $WindowsLicense = Join-Path (Split-Path -Parent $WindowsBinary) 'LICENSE' }
-    $licenseHash = if ($WindowsLicense) { (Get-FileHash -LiteralPath $WindowsLicense).Hash }
+    $licenseHash = if ($WindowsBinary) {
+        (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $WindowsBinary) 'LICENSE')).Hash
+    }
     $windows = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64.zip' "FaderSyncPlugin/$dll" 'FaderSyncPlugin/LICENSE' $dllHash $licenseHash
     $null = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64-obs32.zip' "FaderSyncPlugin/bin/64bit/$dll" 'FaderSyncPlugin/LICENSE' $windows.Module $windows.License
     $null = Test-Package $WindowsDirectory 'FaderSyncPlugin-win-x64-portable.zip' "obs-plugins/64bit/$dll" 'data/obs-plugins/FaderSyncPlugin/LICENSE' $windows.Module $windows.License
@@ -91,8 +90,9 @@ if ($WindowsDirectory) {
 
 if ($LinuxDirectory) {
     $hash = if ($LinuxBinary) { (Get-FileHash $LinuxBinary).Hash }
-    if ($LinuxBinary -and -not $LinuxLicense) { $LinuxLicense = Join-Path (Split-Path -Parent $LinuxBinary) 'LICENSE' }
-    $licenseHash = if ($LinuxLicense) { (Get-FileHash -LiteralPath $LinuxLicense).Hash }
+    $licenseHash = if ($LinuxBinary) {
+        (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $LinuxBinary) 'LICENSE')).Hash
+    }
     $linux = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64.zip' 'FaderSyncPlugin/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' $hash $licenseHash
     $null = Test-Package $LinuxDirectory 'FaderSyncPlugin-linux-x64-obs32.zip' 'FaderSyncPlugin/bin/64bit/FaderSyncPlugin.so' 'FaderSyncPlugin/LICENSE' $linux.Module $linux.License
 }

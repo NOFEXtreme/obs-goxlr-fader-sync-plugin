@@ -32,9 +32,15 @@ remove_legacy_files() {
     local symbols="$directory/bin/64bit/UtilityClient.pdb"
     if [[ -L $directory || -L $directory/bin || -L $directory/bin/64bit ]]; then return; fi
 
-    if [[ -f $symbols && ! -L $symbols ]] &&
-        [[ $(sha256sum < "$symbols") == '9e654e1a3c5d5f6b5ff2d2dd72e86ee9a8d70bfa671e9e9cbf9c8fced6a4966b  -' ]]; then
-        rm -- "$symbols"
+    if [[ -f $symbols && ! -L $symbols ]]; then
+        # Official Linux symbols from 1.3.0, 1.3.1 and 1.4.0.
+        case $(sha256sum < "$symbols") in
+            '50550a7ae3f3fedbc0b9df955bd668af786ea08795745a845aae924336c659a0  -'|\
+            '28d48bae9ba90a98e78b5f116faf0f666befb2f97b09cab42fa840b71ea32998  -'|\
+            '9e654e1a3c5d5f6b5ff2d2dd72e86ee9a8d70bfa671e9e9cbf9c8fced6a4966b  -')
+                rm -- "$symbols" || printf 'Could not remove obsolete symbols: %s\n' "$symbols" >&2
+                ;;
+        esac
     fi
     if (( obs_major >= 33 )); then
         if is_plugin_binary "$binary"; then

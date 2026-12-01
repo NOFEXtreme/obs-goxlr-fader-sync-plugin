@@ -258,7 +258,10 @@ begin
   if Install.Root = '' then Result := 'Select an x64 OBS Studio folder containing bin\64bit\obs64.exe.'
   else if Install.Major < MinimumObsMajor then
     Result := Format('{#PluginName} needs OBS Studio %d or later.', [MinimumObsMajor])
-  else if Install.Mode = UnknownMode then Result := 'Choose an installation type. For silent setup use /MODE.'
+  else if Install.Mode = UnknownMode then begin
+    Result := 'Choose an installation type.';
+    if WizardSilent then Result := Result + ' Use /MODE=standard or /MODE=portable.';
+  end
   else if (Install.Mode = StandardMode) and HasPortableMarker(Install.Root) then begin
     Result := 'This OBS folder is configured for Portable mode.';
     Action := 'Choose a different OBS folder.';
@@ -269,8 +272,8 @@ begin
   Key := InstallationKey(Install);
   if RegGetSubkeyNames(HKLM64, InstallsKey, Keys) then
     for I := 0 to GetArrayLength(Keys) - 1 do begin
-      if (CompareText(Key, Keys[I]) = 0) or not ReadPluginRegistration(InstallsKey + '\' + Keys[I], Existing) then
-        Continue;
+      if CompareText(Key, Keys[I]) = 0 then Continue;
+      if not ReadPluginRegistration(InstallsKey + '\' + Keys[I], Existing) then Continue;
       if PathSame(Existing.Root, Install.Root) then
         Result := 'This OBS folder already uses a ' + InstallationType(Existing.Mode) + ' installation.'
       else if PathSame(PluginRoot(Existing), Directory) then
@@ -283,9 +286,9 @@ begin
 
   if Install.Mode <> StandardMode then Exit;
   for I := 0 to GetArrayLength(Installs) - 1 do begin
-    if (Installs[I].Mode <> StandardMode) or PathSame(Installs[I].Root, Install.Root) or
-      not ReadObsInstall(Installs[I].Root, StandardMode, Existing) or
-      (Existing.Mode <> StandardMode) or (Existing.Major < MinimumObsMajor) then Continue;
+    if (Installs[I].Mode <> StandardMode) or PathSame(Installs[I].Root, Install.Root) then Continue;
+    if not ReadObsInstall(Installs[I].Root, StandardMode, Existing) then Continue;
+    if (Existing.Mode <> StandardMode) or (Existing.Major < MinimumObsMajor) then Continue;
     if (Existing.Major < 33) <> (Install.Major < 33) then begin
       Result := 'OBS ' + Existing.Version + ' uses a different layout in the shared Standard plugin directory.';
       Action := 'Use a separate Portable OBS folder or resolve the conflicting Standard installations.';
@@ -386,7 +389,10 @@ begin
   Arg := ExpandConstant('{param:MODE|}');
   if CompareText(Arg, 'standard') = 0 then ModeArgument := StandardMode
   else if CompareText(Arg, 'portable') = 0 then ModeArgument := PortableMode
-  else if Arg <> '' then RaiseException('Use /MODE=standard or /MODE=portable.');
+  else if Arg <> '' then begin
+    if WizardSilent then RaiseException('Use /MODE=standard or /MODE=portable.')
+    else RaiseException('Choose a valid installation type.');
+  end;
 
   Multi := GetArrayLength(Installs) > 1;
   TargetPage := CreateInputDirPage(wpWelcome, 'OBS Studio', 'Choose the OBS Studio installation',

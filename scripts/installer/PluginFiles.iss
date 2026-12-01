@@ -1,6 +1,8 @@
 const
-  OriginalSymbolsName = 'UtilityClient.pdb';
-  OriginalSymbolsHash = '860e04d432caee9729a1f47cc5ad2ee9b7d79c66f2121df22b6b21a4fcd015aa';
+  Original120DllHash = 'c49f96845d2bc84de1e03a8210f6f99690d940a4d8d15156756f2132f2fae484';
+  Original130SymbolsHash = '4d87df9f8ce7082d901ed704eed3642c39559f0b2a6028ddad8039ded7203b09';
+  Original131SymbolsHash = '999a1ef9a8f61c96db839d909a38156f03e6c75f0b432c0b94c6b3f5d315c722';
+  Original140SymbolsHash = '860e04d432caee9729a1f47cc5ad2ee9b7d79c66f2121df22b6b21a4fcd015aa';
   PluginSourceLine = 'Plugin source and build scripts: {#Url}';
 
 type
@@ -136,11 +138,11 @@ begin
   Result := False;
   if not ReadX64Image(Path, Bytes) then Exit;
   Image := Bytes;
-  { Search for the ASCII export names and UTF-16LE copyright marker. }
-  Result := (Pos(ModuleFile + #0, Image) > 0) and
-    (Pos('obs_module_load' + #0, Image) > 0) and
-    (Pos('obs_module_set_pointer' + #0, Image) > 0) and
-    (Pos('M'#0'a'#0'l'#0't'#0'e'#0' '#0'L'#0'i'#0'n'#0'k'#0'e'#0, Image) > 0);
+  if (Pos(ModuleFile + #0, Image) = 0) or (Pos('obs_module_load' + #0, Image) = 0) or
+    (Pos('obs_module_set_pointer' + #0, Image) = 0) then Exit;
+  Result := Pos('M'#0'a'#0'l'#0't'#0'e'#0' '#0'L'#0'i'#0'n'#0'k'#0'e'#0, Image) > 0;
+  // The official 1.2.0 DLL did not include a copyright resource.
+  if not Result then Result := CompareText(GetSHA256OfFile(Path), Original120DllHash) = 0;
 end;
 
 procedure CheckPluginOwner(Path: string);
@@ -148,8 +150,6 @@ var
   Owned: Boolean;
 begin
   if CompareText(ExtractFileName(Path), ModuleFile) = 0 then Owned := IsPluginDll(Path)
-  else if CompareText(ExtractFileName(Path), OriginalSymbolsName) = 0 then
-    Owned := CompareText(GetSHA256OfFile(Path), OriginalSymbolsHash) = 0
   else Owned := IsPluginLicense(Path);
   if not Owned then RaiseException('This file does not belong to {#PluginName}: ' + Path);
 end;
@@ -258,11 +258,17 @@ end;
 
 procedure RemoveOriginalSymbols(Dir: string);
 var
-  Path: string;
+  Path, Hash: string;
 begin
-  Path := Dir + '\' + OriginalSymbolsName;
-  if FileExists(Path) and ((GetAttributes(Path) and $400) = 0) and
-    (CompareText(GetSHA256OfFile(Path), OriginalSymbolsHash) = 0) then RemoveFile(Path);
+  Path := Dir + '\UtilityClient.pdb';
+  if not FileExists(Path) or ((GetAttributes(Path) and $400) <> 0) then Exit;
+  try
+    Hash := Lowercase(GetSHA256OfFile(Path));
+    if (Hash = Original130SymbolsHash) or (Hash = Original131SymbolsHash) or
+      (Hash = Original140SymbolsHash) then RemoveFile(Path);
+  except
+    Log(GetExceptionMessage);
+  end;
 end;
 
 procedure RemoveEmptyDir(Path: string);
@@ -280,11 +286,23 @@ begin
   if not FindFirst(Dir + '\is-*.tmp', Found) then Exit;
   try
     // A terminated Setup can leave the complete replacement uninstaller at its temporary name.
-    if not LoadStringFromFile(Uninstaller, Expected) then RaiseException('Could not read the installed uninstaller: ' + Uninstaller);
+    if not LoadStringFromFile(Uninstaller, Expected) then begin
+      Log('Could not read the installed uninstaller for temporary file cleanup: ' + Uninstaller);
+      Exit;
+    end;
     repeat
       if ((Found.Attributes and $410) <> 0) or (Found.SizeHigh <> 0) or (Found.SizeLow <> Length(Expected)) then Continue;
       Path := Dir + '\' + Found.Name;
-      if LoadStringFromFile(Path, Bytes) and (Bytes = Expected) then RemoveFile(Path);
+      if not LoadStringFromFile(Path, Bytes) then begin
+        Log('Could not read the temporary uninstaller candidate: ' + Path);
+        Continue;
+      end;
+      if Bytes = Expected then
+        try
+          RemoveFile(Path);
+        except
+          Log(GetExceptionMessage);
+        end;
     until not FindNext(Found);
   finally
     FindClose(Found);
