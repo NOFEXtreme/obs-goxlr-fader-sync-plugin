@@ -40,6 +40,45 @@ internal static unsafe partial class GoXlrChannelSyncFilter
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void Update(void* data, obs_data* settings)
+    {
+        if (data is null) return;
+        try
+        {
+            GetContext(data).Settings = ReadSettings(settings);
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"Could not update filter settings: {exception.Message}");
+        }
+    }
+
+    private static FilterSettings ReadSettings(obs_data* settings)
+    {
+        fixed (byte* sChannelName = ChannelKey, sDeviceSerial = DeviceKey, sSubmix = SubmixKey,
+               sVolumeOffset = VolumeOffsetKey, sMuteBehaviour = MuteKey, sVerboseLogging = VerboseKey)
+        {
+            return new FilterSettings(
+                ReadString(settings, sDeviceSerial),
+                ReadString(settings, sChannelName),
+                ReadString(settings, sSubmix) == "B",
+                Math.Pow(10, ObsData.obs_data_get_double(settings, (sbyte*)sVolumeOffset) / 20),
+                ReadString(settings, sMuteBehaviour) == "FADER_VOLUME",
+                ObsData.obs_data_get_bool(settings, (sbyte*)sVerboseLogging) != 0);
+        }
+    }
+
+    private static string ReadString(obs_data* settings, byte* key) =>
+        Marshal.PtrToStringUTF8((IntPtr)ObsData.obs_data_get_string(settings, (sbyte*)key)) ?? "";
+
+    private sealed record FilterSettings(string DeviceSerial, string ChannelName, bool SubmixB,
+        double OffsetMultiplier, bool MuteViaVolume, bool VerboseLogging)
+    {
+        public bool SameChannel(FilterSettings other) =>
+            DeviceSerial == other.DeviceSerial && ChannelName == other.ChannelName && SubmixB == other.SubmixB;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static obs_properties* GetProperties(void* data)
     {
         var properties = ObsProperties.obs_properties_create();
@@ -125,15 +164,6 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             return 0;
         }
     }
-
-    private static bool SubmixAvailable(JsonObject? mixers, string serial, string channel)
-    {
-        var levels = (mixers?[serial] as JsonObject)?["levels"] as JsonObject;
-        return !HasSharedVolume(channel) && TryReadLevel(GetSubmixInput(levels?["submix"], channel)?["volume"], out _);
-    }
-
-    private static string? DeviceType(JsonNode? mixer) =>
-        ReadString(((mixer as JsonObject)?["hardware"] as JsonObject)?["device_type"]);
 
     private static bool PropertiesChanged(JsonObject? previous, JsonObject? current, FilterSettings settings)
     {
