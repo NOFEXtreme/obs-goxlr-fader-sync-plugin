@@ -13,10 +13,11 @@ internal static unsafe partial class GoXlrChannelSyncFilter
     // The video thread restores each device control once per connection.
     private static readonly ConditionalWeakTable<Utility,
         Dictionary<(string Serial, string Channel, bool? SubmixB), (int? A, int? B)>> RestoredControls = new();
+    private static ReadOnlySpan<byte> FilterId => "FaderSyncPlugin/GoXlrChannelSyncFilter"u8;
 
     public static void Register()
     {
-        fixed (byte* id = "FaderSyncPlugin/GoXlrChannelSyncFilter"u8)
+        fixed (byte* id = FilterId)
         {
             var info = new obs_source_info
             {
@@ -266,6 +267,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
 
     private sealed record Edit(Task<bool> Completion, int? Level, float ObsVolume, bool ObsMuted);
 
+    private enum SyncPhase { Initial, Active, Restoring }
+
     private sealed class FilterContext(obs_source* source, FilterSettings settings)
     {
         private readonly object _parentLock = new();
@@ -277,11 +280,12 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         private JsonObject? _lastStatus;
         private FilterSettings? _lastSettings;
         private ChannelState _channel;
+        private SyncPhase _phase;
         private Edit? _edit;
         private float _volume;
         private int? _knownLevel;
         private int _lastParentRevision;
-        private bool _hasChannel, _ready, _restoring, _volumeMasked, _knownLongMute;
+        private bool _hasChannel, _volumeMasked, _knownLongMute;
 
         public bool ReportedUpdateError;
 
@@ -310,8 +314,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                     ResetSync();
                 if (connectionChanged)
                 {
-                    _restoring |= _ready;
-                    _ready = false;
+                    if (_phase == SyncPhase.Active) _phase = SyncPhase.Restoring;
                     _edit = null;
                 }
 
@@ -333,7 +336,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 if (refreshProperties) Obs.obs_source_update_properties(source);
             }
 
-            if ((!_hasChannel && !_restoring) || Obs.obs_source_enabled(source) == 0)
+            if ((!_hasChannel && _phase != SyncPhase.Restoring) || Obs.obs_source_enabled(source) == 0)
             {
                 ResetSync();
                 return;
@@ -370,18 +373,17 @@ internal static unsafe partial class GoXlrChannelSyncFilter
 
                 var obsVolume = Obs.obs_source_get_volume(parent);
                 var obsMuted = !current.MuteViaVolume && Obs.obs_source_muted(parent) != 0;
-                if (_restoring)
+                if (_phase == SyncPhase.Restoring)
                 {
                     if (obsVolume != 0) _volumeMasked = false;
                     if (!obsMuted) _knownLongMute = false;
                     if (RestoreControls(utility, status, current, state, obsVolume, obsMuted, editCompleted))
                         return;
-                    _restoring = false;
                 }
 
-                var reset = !_ready || settingsChanged;
+                var reset = _phase != SyncPhase.Active || settingsChanged;
                 if (reset) _edit = null;
-                _ready = true;
+                _phase = SyncPhase.Active;
                 SyncControls(parent, utility, status, current, state, previous, obsVolume, obsMuted, reset, editCompleted);
             }
             finally
@@ -392,7 +394,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
 
         private void ResetSync()
         {
-            _ready = _restoring = _volumeMasked = _knownLongMute = false;
+            _phase = SyncPhase.Initial;
+            _volumeMasked = _knownLongMute = false;
             _edit = null;
             _knownLevel = null;
         }
@@ -450,17 +453,72 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 }
             }
 
+            var hidesMain = requestedLevel is null && obsMuted && (muteToAll || state.MuteType == "All") &&
+                state.Device == "Full" && !state.LockFaders && !state.MutesAll;
+            var levelsBeforeMute = hidesMain ? ReadLevels(status, settings) : default;
+            // Independent B can restore its own level now, but All would hide a pending A level.
+            if (hidesMain && state.SubmixB && state.IndependentSubmix && levelsBeforeMute.A.HasValue &&
+                MainRestorePending())
+                return true;
+
             if (SubmitEdit(utility, status, settings, state, obsVolume, obsMuted, requestedLevel, muteToAll) is { } command)
             {
                 _edit = command;
                 // Other filters on this channel can miss the visible levels before the All patch.
-                if (requestedLevel is null && obsMuted && (muteToAll || state.MuteType == "All") &&
-                    state.Device == "Full" && !state.LockFaders && !state.MutesAll)
-                    restored[muteKey] = ReadLevels(status, settings);
+                if (hidesMain)
+                    restored[muteKey] = levelsBeforeMute;
                 else
                     restored.TryAdd(requestedLevel.HasValue ? volumeKey : muteKey, default);
             }
             return true;
+        }
+
+        private struct MainRestoreQuery
+        {
+            public void* Requester;
+            public bool Pending;
+        }
+
+        private bool MainRestorePending()
+        {
+            var query = new MainRestoreQuery { Requester = Obs.obs_obj_get_data(source) };
+            Obs.obs_enum_all_sources(&CheckMainRestore, &query);
+            return query.Pending;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        private static byte CheckMainRestore(void* data, obs_source* source)
+        {
+            if (Obs.obs_source_get_type(source) != obs_source_type.OBS_SOURCE_TYPE_FILTER ||
+                Obs.obs_source_enabled(source) == 0 ||
+                !FilterId.SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(
+                    (byte*)Obs.obs_source_get_id(source))))
+                return 1;
+
+            var query = (MainRestoreQuery*)data;
+            var context = Obs.obs_obj_get_data(source);
+            if (context is null || context == query->Requester ||
+                !GetContext(context).WillRestoreMainFor(GetContext(query->Requester)))
+                return 1;
+
+            query->Pending = true;
+            return 0;
+        }
+
+        private bool WillRestoreMainFor(FilterContext requester)
+        {
+            if (_phase == SyncPhase.Initial ||
+                (_phase == SyncPhase.Active && ReferenceEquals(_lastUtility, requester._lastUtility)))
+                return false;
+
+            var current = Settings;
+            var target = requester._lastSettings!;
+            if (current.SubmixB || current.DeviceSerial != target.DeviceSerial || current.ChannelName != target.ChannelName ||
+                _lastSettings?.SameChannel(current) != true || _channel.Device != requester._channel.Device)
+                return false;
+
+            lock (_parentLock)
+                return _parent is not null && _parentRevision == _lastParentRevision;
         }
 
         private static bool CanConvertVolume(float obsVolume, FilterSettings settings) =>
