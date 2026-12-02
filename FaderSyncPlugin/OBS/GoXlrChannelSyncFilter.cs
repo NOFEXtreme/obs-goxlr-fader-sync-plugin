@@ -490,7 +490,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         private static byte CheckMainRestore(void* data, obs_source* source)
         {
             if (Obs.obs_source_get_type(source) != obs_source_type.OBS_SOURCE_TYPE_FILTER ||
-                Obs.obs_source_enabled(source) == 0 ||
+                Obs.obs_source_enabled(source) == 0 || Obs.obs_source_removed(source) != 0 ||
                 !FilterId.SequenceEqual(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(
                     (byte*)Obs.obs_source_get_id(source))))
                 return 1;
