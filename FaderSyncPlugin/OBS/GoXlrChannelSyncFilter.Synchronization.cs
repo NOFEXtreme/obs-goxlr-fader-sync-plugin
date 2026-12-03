@@ -163,7 +163,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 _knownLevel = state.Level;
             var newerMute = !settings.MuteViaVolume && confirmed is not null && obsMuted != confirmed.ObsMuted &&
                 (confirmed.Level.HasValue || state.Muted == confirmed.ObsMuted);
-            var newerVolume = state.Device == "Full" && confirmed is not null && obsVolume != confirmed.ObsVolume &&
+            var newerVolume = confirmed is not null && obsVolume != confirmed.ObsVolume &&
                 (confirmed.Level is null || state.Level == confirmed.Level);
             var restored = RestoredControls.GetOrCreateValue(utility);
             var muteKey = (settings.DeviceSerial, settings.ChannelName, (bool?)null);
@@ -329,7 +329,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                     _edit = SubmitEdit(utility, status, settings, state, obsVolume, obsMuted);
             }
 
-            if (volumeChanged && !pullVolume && state.Device == "Full" && !state.HoldsVolume(settings) &&
+            if (volumeChanged && !pullVolume && state.CanSetControls && !state.HoldsVolume(settings) &&
                 CanConvertVolume(obsVolume, settings))
             {
                 if (sendingMute || _edit is not null || utility.CommandPending)
