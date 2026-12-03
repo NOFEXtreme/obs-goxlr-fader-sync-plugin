@@ -2,7 +2,7 @@ name: Build and Release
 
 on:
   push:
-    branches: [beta]
+    branches: [beta, master]
     tags: ['v*']
 
 permissions:
@@ -17,7 +17,7 @@ env:
 
 jobs:
   windows:
-    name: Windows packages
+    name: Windows
     if: "!github.event.deleted"
     runs-on: windows-latest
     outputs:
@@ -28,17 +28,15 @@ jobs:
       - &build-version
         name: Set version from Git
         id: version
+        if: github.ref_type == 'tag'
         shell: bash
         run: |
-          version=0.0.0-dev
           number='(0|[1-9][0-9]*)'
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number(-beta\.$number)?$ ]]; then
-              echo "Unsupported release tag: $GITHUB_REF_NAME" >&2
-              exit 1
-            fi
-            version=${GITHUB_REF_NAME#v}
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number(-beta\.$number)?$ ]]; then
+            echo "Unsupported release tag: $GITHUB_REF_NAME" >&2
+            exit 1
           fi
+          version=${GITHUB_REF_NAME#v}
           printf 'FADERSYNC_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -47,7 +45,13 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
+      - name: Build the solution
+        if: github.ref_type == 'branch'
+        run: dotnet build goxlr-utility-obs-plugins.sln -c Release
+      - name: Test Utility IPC
+        run: dotnet test UtilityClient.Test/UtilityClient.Test.csproj -c Release ${{ github.ref_type == 'branch' && '--no-build' || '' }}
       - name: Install Inno Setup 7.1.1
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $setup = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
@@ -61,16 +65,17 @@ jobs:
           $compiler = Join-Path $target 'ISCC.exe'
           if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "Inno Setup did not install $compiler." }
           "ISCC=$compiler" >> $env:GITHUB_ENV
-      - name: Test Utility IPC
-        run: dotnet test UtilityClient.Test/UtilityClient.Test.csproj -c Release
       - name: Publish NativeAOT and compile Setup
+        if: github.ref_type == 'tag'
         run: ./scripts/build-windows.ps1 -InnoCompiler $env:ISCC
       - name: Verify Setup and launch OBS
+        if: github.ref_type == 'tag'
         timeout-minutes: 18
         run: >
           ./scripts/test-installer.ps1 -Installer "$env:PLUGIN_OUTPUT/package/FaderSyncPlugin-win-x64-installer.exe"
           -PluginBinary "$env:PLUGIN_OUTPUT/publish/FaderSyncPlugin.dll"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.ref_type == 'tag'
         id: packages
         with:
           name: windows-artifacts
@@ -82,7 +87,7 @@ jobs:
 
   linux:
     name: Linux packages
-    if: "!github.event.deleted"
+    if: github.ref_type == 'tag' && !github.event.deleted
     runs-on: ubuntu-22.04
     outputs:
       artifact-id: ${{ steps.packages.outputs.artifact-id }}
@@ -104,8 +109,6 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
-      - name: Test Utility IPC
-        run: dotnet test UtilityClient.Test/UtilityClient.Test.csproj -c Release
       - name: Publish NativeAOT and check the glibc floor
         shell: bash
         run: |
@@ -183,15 +186,17 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     if: "!github.event.deleted"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-${{ matrix.ubuntu }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - language: csharp
             build-mode: manual
+            ubuntu: '22.04'
           - language: actions
             build-mode: none
+            ubuntu: '24.04'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -233,10 +238,13 @@ jobs:
             echo "Review the CodeQL SARIF findings and diagnostics before releasing." >&2
             exit 1
           fi
+      - name: Test Utility IPC
+        if: matrix.language == 'csharp'
+        run: dotnet test UtilityClient.Test/UtilityClient.Test.csproj -c Release --no-build
 
   release:
     name: Verify and publish
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !github.event.deleted
     needs: [windows, linux, linux-obs, codeql]
     permissions:
       contents: write
