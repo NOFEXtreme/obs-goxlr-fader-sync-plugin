@@ -1,8 +1,8 @@
 name: Build and Release
 
 on:
+  workflow_dispatch:
   push:
-    branches: [beta, master]
     tags: ['v*']
 
 permissions:
@@ -16,42 +16,69 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
-  windows:
-    name: Windows
+  prepare:
+    name: Require CI and resolve version
     if: "!github.event.deleted"
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Set build version
+        id: version
+        shell: bash
+        run: |
+          version=0.0.0-dev
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            number='(0|[1-9][0-9]*)'
+            if [[ "$GITHUB_REF_TYPE" != tag ||
+                  ! "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number(-beta\.$number)?$ ]]; then
+              echo "Unsupported release tag: $GITHUB_REF_NAME" >&2
+              exit 1
+            fi
+            version=${GITHUB_REF_NAME#v}
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Require successful CI for this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! runs=$(gh api --paginate --slurp --method GET \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f event=push -F per_page=100); then
+            echo "Could not confirm CI for $GITHUB_SHA from GitHub Actions." >&2
+            exit 1
+          fi
+          jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY_ID" '
+            [.[].workflow_runs[] | select(.head_sha == $sha and .event == "push"
+              and .path == ".github/workflows/ci.yml"
+              and (.repository.id | tostring) == $repo and (.head_repository.id | tostring) == $repo)]
+            | max_by([if .run_attempt == 1 then .created_at else (.run_started_at // .updated_at) end, .run_number])
+            | if . == null then error("No push CI run for \($sha).")
+              elif .status != "completed" or .conclusion != "success" then
+                error("Latest CI \(.html_url) (attempt \(.run_attempt)) for \($sha): \(.status)/\(.conclusion // "pending").")
+              else "CI \(.html_url) (attempt \(.run_attempt)) succeeded for \($sha)."
+              end' <<< "$runs"
+
+  windows:
+    name: Windows packages
+    needs: prepare
     runs-on: windows-latest
     outputs:
       artifact-id: ${{ steps.packages.outputs.artifact-id }}
     env:
+      FADERSYNC_VERSION: ${{ needs.prepare.outputs.version }}
       PLUGIN_OUTPUT: FaderSyncPlugin/bin/Release/net10.0/win-x64
     steps:
-      - &build-version
-        name: Set version from Git
-        id: version
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          number='(0|[1-9][0-9]*)'
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number(-beta\.$number)?$ ]]; then
-            echo "Unsupported release tag: $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
-          version=${GITHUB_REF_NAME#v}
-          printf 'FADERSYNC_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
-      - name: Build the solution
-        if: github.ref_type == 'branch'
-        run: dotnet build goxlr-utility-obs-plugins.sln -c Release
-      - name: Test Utility IPC
-        run: dotnet test UtilityClient.Test/UtilityClient.Test.csproj -c Release ${{ github.ref_type == 'branch' && '--no-build' || '' }}
       - name: Install Inno Setup 7.1.1
-        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $setup = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
@@ -66,16 +93,13 @@ jobs:
           if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "Inno Setup did not install $compiler." }
           "ISCC=$compiler" >> $env:GITHUB_ENV
       - name: Publish NativeAOT and compile Setup
-        if: github.ref_type == 'tag'
         run: ./scripts/build-windows.ps1 -InnoCompiler $env:ISCC
       - name: Verify Setup and launch OBS
-        if: github.ref_type == 'tag'
         timeout-minutes: 18
         run: >
           ./scripts/test-installer.ps1 -Installer "$env:PLUGIN_OUTPUT/package/FaderSyncPlugin-win-x64-installer.exe"
           -PluginBinary "$env:PLUGIN_OUTPUT/publish/FaderSyncPlugin.dll"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: github.ref_type == 'tag'
         id: packages
         with:
           name: windows-artifacts
@@ -87,15 +111,14 @@ jobs:
 
   linux:
     name: Linux packages
-    if: github.ref_type == 'tag' && !github.event.deleted
+    needs: prepare
     runs-on: ubuntu-22.04
     outputs:
       artifact-id: ${{ steps.packages.outputs.artifact-id }}
-      version: ${{ steps.version.outputs.version }}
     env:
+      FADERSYNC_VERSION: ${{ needs.prepare.outputs.version }}
       PLUGIN_OUTPUT: FaderSyncPlugin/bin/Release/net10.0/linux-x64
     steps:
-      - *build-version
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -140,7 +163,7 @@ jobs:
 
   linux-obs:
     name: Linux OBS ${{ matrix.obs }}
-    needs: linux
+    needs: [prepare, linux]
     runs-on: ubuntu-${{ matrix.ubuntu }}
     strategy:
       fail-fast: false
@@ -159,7 +182,7 @@ jobs:
             package: OBS-Studio-33.0.0-Ubuntu-26.04-x86_64.deb
             sha256: f5844914eadd560314f3a9db020afa7a8afbefb67a26c488f2956dc339704918
     env:
-      FADERSYNC_VERSION: ${{ needs.linux.outputs.version }}
+      FADERSYNC_VERSION: ${{ needs.prepare.outputs.version }}
       OBS_VERSION: ${{ matrix.obs }}
       OBS_PACKAGE: ${{ matrix.package }}
       OBS_PACKAGE_HASH: ${{ matrix.sha256 }}
@@ -183,72 +206,13 @@ jobs:
           obs --version
           xvfb-run -a python3 "$GITHUB_WORKSPACE/scripts/test-obs-linux.py" "$OBS_VERSION" "$GITHUB_WORKSPACE/artifacts"
 
-  codeql:
-    name: CodeQL (${{ matrix.language }})
-    if: "!github.event.deleted"
-    runs-on: ubuntu-${{ matrix.ubuntu }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: csharp
-            build-mode: manual
-            ubuntu: '22.04'
-          - language: actions
-            build-mode: none
-            ubuntu: '24.04'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
-        if: matrix.language == 'csharp'
-        with:
-          global-json-file: global.json
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
-        with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
-      - name: Build the solution for CodeQL
-        if: matrix.build-mode == 'manual'
-        run: dotnet build goxlr-utility-obs-plugins.sln --configuration Release --no-incremental
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
-        with:
-          output: sarif
-          # Repository Default Setup owns the uploads to Code Scanning.
-          upload: never
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: codeql-sarif-${{ matrix.language }}
-          path: sarif/*.sarif
-          if-no-files-found: error
-      - name: Check CodeQL findings and diagnostics
-        shell: bash
-        env:
-          CODEQL_LANGUAGE: ${{ matrix.language }}
-        run: |
-          sarif="sarif/$CODEQL_LANGUAGE.sarif"
-          findings=$(jq '[.runs[].results[]] | length' "$sarif")
-          errors=$(jq '[.runs[].invocations[].toolExecutionNotifications[]?
-            | select(.level == "error" or .descriptor.id == "cs/compilation-error"
-                or .descriptor.id == "cs/diagnostics/extraction-errors")] | length' "$sarif")
-          printf '**CodeQL %s** reported %s findings and %s diagnostic errors.\n\n' \
-            "$CODEQL_LANGUAGE" "$findings" "$errors" | tee -a "$GITHUB_STEP_SUMMARY"
-          if (( findings != 0 || errors != 0 )); then
-            echo "Review the CodeQL SARIF findings and diagnostics before releasing." >&2
-            exit 1
-          fi
-      - name: Test Utility IPC
-        if: matrix.language == 'csharp'
-        run: dotnet test UtilityClient.Test/UtilityClient.Test.csproj -c Release --no-build
-
-  release:
-    name: Verify and publish
-    if: github.ref_type == 'tag' && !github.event.deleted
-    needs: [windows, linux, linux-obs, codeql]
-    permissions:
-      contents: write
+  packages:
+    name: Verify release packages
+    needs: [windows, linux, linux-obs]
     runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.packages.outputs.artifact-id }}
+      manifest-sha256: ${{ steps.verify.outputs.manifest-sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -259,13 +223,42 @@ jobs:
           artifact-ids: ${{ needs.windows.outputs.artifact-id }},${{ needs.linux.outputs.artifact-id }}
           merge-multiple: true
       - name: Verify the downloaded packages and write SHA-256 sums
+        id: verify
         shell: pwsh
-        run: >
+        run: |
           ./scripts/verify-packages.ps1 -WindowsDirectory artifacts -LinuxDirectory artifacts -Manifest artifacts/SHA256SUMS.txt
+          $hash = (Get-FileHash -LiteralPath artifacts/SHA256SUMS.txt).Hash.ToLowerInvariant()
+          "manifest-sha256=$hash" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: packages
+        with:
+          name: release-packages
+          path: artifacts/
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [windows, linux, packages]
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: artifacts
+          artifact-ids: ${{ needs.packages.outputs.artifact-id }}
       - name: Check the tag, draft and uploaded digests
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_ARTIFACT_ID: ${{ needs.windows.outputs.artifact-id }}
           LINUX_ARTIFACT_ID: ${{ needs.linux.outputs.artifact-id }}
-        run: bash ./scripts/publish-release.sh
+          MANIFEST_SHA256: ${{ needs.packages.outputs.manifest-sha256 }}
+        run: |
+          printf '%s  artifacts/SHA256SUMS.txt\n' "$MANIFEST_SHA256" | sha256sum --strict --check
+          bash ./scripts/publish-release.sh
