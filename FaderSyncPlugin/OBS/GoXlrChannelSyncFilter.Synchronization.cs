@@ -32,8 +32,9 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         private Edit? _edit;
         private float _volume;
         private int? _knownLevel;
+        private string? _knownFullMute;
         private int _lastParentRevision;
-        private bool _hasChannel, _volumeMasked, _knownLongMute;
+        private bool _hasChannel, _volumeMasked;
 
         public bool ReportedUpdateError;
 
@@ -105,8 +106,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 {
                     // A change away from a forced zero makes later OBS values user-controlled again.
                     if (_volumeMasked && Obs.obs_source_get_volume(parent) != 0) _volumeMasked = false;
-                    if (_knownLongMute && (current.MuteViaVolume || Obs.obs_source_muted(parent) == 0))
-                        _knownLongMute = false;
+                    if (_knownFullMute is not null && !current.MuteViaVolume && Obs.obs_source_muted(parent) == 0)
+                        _knownFullMute = null;
                     return;
                 }
 
@@ -124,7 +125,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 if (_phase == SyncPhase.Restoring)
                 {
                     if (obsVolume != 0) _volumeMasked = false;
-                    if (!obsMuted) _knownLongMute = false;
+                    if (!current.MuteViaVolume && !obsMuted) _knownFullMute = null;
                     if (RestoreControls(utility, status, current, state, obsVolume, obsMuted, editCompleted))
                         return;
                 }
@@ -143,9 +144,10 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         private void ResetSync()
         {
             _phase = SyncPhase.Initial;
-            _volumeMasked = _knownLongMute = false;
+            _volumeMasked = false;
             _edit = null;
             _knownLevel = null;
+            _knownFullMute = null;
         }
 
         private bool RestoreControls(Utility utility, JsonObject status, FilterSettings settings, ChannelState state,
@@ -159,7 +161,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             // Remember a confirmed level before an All mute can hide it.
             if (confirmed?.Level == state.Level && !state.LevelHidden)
                 _knownLevel = state.Level;
-            var newerMute = confirmed is not null && obsMuted != confirmed.ObsMuted &&
+            var newerMute = !settings.MuteViaVolume && confirmed is not null && obsMuted != confirmed.ObsMuted &&
                 (confirmed.Level.HasValue || state.Muted == confirmed.ObsMuted);
             var newerVolume = state.Device == "Full" && confirmed is not null && obsVolume != confirmed.ObsVolume &&
                 (confirmed.Level is null || state.Level == confirmed.Level);
@@ -169,10 +171,22 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             if (state.LevelHidden && (state.SubmixB ? beforeMute.B : beforeMute.A) is { } visibleLevel)
                 _knownLevel = visibleLevel;
 
-            var muteToAll = obsMuted && _knownLongMute;
-            var restoreMute = !settings.MuteViaVolume && (state.CanSetMute || (muteToAll && state.HasMuteControl)) &&
+            string? requestedMute = obsMuted ? "MutedToX" : "Unmuted";
+            if (settings.MuteViaVolume)
+            {
+                // Leave a full mute already in place available for a Sync filter to clear.
+                requestedMute = state.MutesAll ? null : _knownFullMute;
+                if (requestedMute == "MutedToX" && state.MuteType != "All") requestedMute = "MutedToAll";
+            }
+            else if (obsMuted && _knownFullMute == "MutedToAll")
+            {
+                requestedMute = "MutedToAll";
+            }
+
+            var restoreMute = requestedMute is not null &&
+                (state.CanSetMute || (requestedMute == "MutedToAll" && state.HasMuteControl)) &&
                 (newerMute || !muteClaimed);
-            var unmuteFirst = restoreMute && !obsMuted && state.RestoresLevelOnUnmute;
+            var unmuteFirst = restoreMute && requestedMute == "Unmuted" && state.RestoresLevelOnUnmute;
             var volumeKey = (settings.DeviceSerial, settings.ChannelName, (bool?)(state.SubmixB && state.IndependentSubmix));
             int? requestedLevel = null;
 
@@ -194,14 +208,15 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             if (requestedLevel is null)
             {
                 if (!restoreMute) return false;
-                if (muteToAll ? state.LongMute : obsMuted == state.Muted)
+                if (requestedMute == "MutedToAll" ? state.LongMute : (requestedMute != "Unmuted") == state.Muted)
                 {
                     restored.TryAdd(muteKey, default);
                     return false;
                 }
             }
 
-            var hidesMain = requestedLevel is null && obsMuted && (muteToAll || state.MuteType == "All") &&
+            var hidesMain = requestedLevel is null &&
+                (requestedMute == "MutedToAll" || (requestedMute == "MutedToX" && state.MuteType == "All")) &&
                 state.Device == "Full" && !state.LockFaders && !state.MutesAll;
             var levelsBeforeMute = hidesMain ? ReadLevels(status, settings) : default;
             // Independent B can restore its own level now, but All would hide a pending A level.
@@ -209,7 +224,8 @@ internal static unsafe partial class GoXlrChannelSyncFilter
                 MainRestorePending())
                 return true;
 
-            if (SubmitEdit(utility, status, settings, state, obsVolume, obsMuted, requestedLevel, muteToAll) is { } command)
+            if (SubmitEdit(utility, status, settings, state, obsVolume, obsMuted, requestedLevel, requestedMute)
+                is { } command)
             {
                 _edit = command;
                 // Other filters on this channel can miss the visible levels before the All patch.
@@ -278,7 +294,7 @@ internal static unsafe partial class GoXlrChannelSyncFilter
             var levelHidden = state.LevelHidden;
             _volumeMasked = levelHidden || state.SilencesObs(settings);
             if (!levelHidden) _knownLevel = state.Level;
-            _knownLongMute = !settings.MuteViaVolume && state.LongMute;
+            _knownFullMute = state.MutesAll ? state.MuteState : null;
             var volumeChanged = obsVolume != _volume;
             var muteChanged = !settings.MuteViaVolume && obsMuted != state.Muted;
             if (!volumeChanged && !muteChanged && _edit is null) return;
@@ -340,14 +356,14 @@ internal static unsafe partial class GoXlrChannelSyncFilter
         }
 
         private static Edit? SubmitEdit(Utility utility, JsonObject status, FilterSettings settings,
-            ChannelState state, float obsVolume, bool obsMuted, int? level = null, bool muteToAll = false)
+            ChannelState state, float obsVolume, bool obsMuted, int? level = null, string? requestedMute = null)
         {
             var name = level.HasValue
                 ? (state.SubmixB ? "SetSubMixVolume" : "SetVolume")
                 : "SetFaderMuteState";
             var target = level.HasValue ? settings.ChannelName : state.Fader!;
             var value = level is { } position ? JsonValue.Create(position)! :
-                JsonValue.Create(muteToAll ? "MutedToAll" : obsMuted ? "MutedToX" : "Unmuted")!;
+                JsonValue.Create(requestedMute ?? (obsMuted ? "MutedToX" : "Unmuted"))!;
             var command = utility.TrySendCommand(status, settings.DeviceSerial, name, target, value,
                 next => !TryGetChannelState(next, settings, out var updated) || !state.SameMix(updated) ||
                         state.Profile != updated.Profile ||

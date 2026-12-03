@@ -64,7 +64,7 @@ Mute sync supports Mute to All, Mute to Stream Mix 1, and Mute to Stream Mixes 1
 On older drivers, Stream Mix 1 and 2 are called Stream Mix and VOD.
 
 These mutes silence the whole OBS source. In Sync mode you can clear a long-press **Mute to All** from OBS.
-On reconnect, Sync restores a previous long-press mute if the OBS source stayed muted.
+On reconnect, Manual restores a previous full GoXLR mute. Sync restores a previous long-press mute if the OBS source stayed muted.
 
 ### Voice Chat on GoXLR Full
 
